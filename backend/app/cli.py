@@ -9,6 +9,8 @@
     python -m app.cli swing-replay --days 180   # point-in-time replay of past sessions
     python -m app.cli export-vault --dir ../vault   # Obsidian vault: briefs, ideas, ticker hubs
     python -m app.cli backtest --years 5        # swing rules replayed in memory; saved to backtest_run
+    python -m app.cli export-data --dir ../data [--duckdb ../data/invtrack.duckdb]  # DB -> Parquet files
+    python -m app.cli import-data --dir ../data [--replace]   # Parquet files -> DATABASE_URL
 """
 
 import argparse
@@ -38,7 +40,32 @@ def main() -> None:
     bt.add_argument("--tickers", nargs="*", help="explicit universe (default: UNIVERSE_FILE, else targets)")
     vault = sub.add_parser("export-vault")
     vault.add_argument("--dir", default="../vault")
+    exp = sub.add_parser("export-data")
+    exp.add_argument("--dir", default="../data")
+    exp.add_argument("--duckdb", help="also build a DuckDB file from the export (e.g. ../data/invtrack.duckdb)")
+    imp = sub.add_parser("import-data")
+    imp.add_argument("--dir", default="../data")
+    imp.add_argument("--replace", action="store_true", help="empty every table first")
     args = parser.parse_args()
+
+    if args.command == "export-data":
+        from .datafiles import build_duckdb, export_files
+
+        manifest = export_files(db_engine, args.dir)
+        total = sum(manifest["tables"].values())
+        print(f"exported {total} rows from {len(manifest['tables'])} tables to {args.dir}")
+        for name, n in manifest["tables"].items():
+            if n:
+                print(f"  {name}: {n}")
+        if args.duckdb:
+            print(f"duckdb: {build_duckdb(args.dir, args.duckdb)} tables in {args.duckdb}")
+        return
+    if args.command == "import-data":
+        from .datafiles import import_files
+
+        counts = import_files(db_engine, args.dir, replace=args.replace)
+        print(f"imported {sum(counts.values())} rows into {len(counts)} tables")
+        return
 
     if args.command == "init-db":
         Base.metadata.create_all(db_engine)

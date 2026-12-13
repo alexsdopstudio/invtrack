@@ -17,3 +17,7 @@ frontend/dist/
 .idea/
 .DS_Store
 *.tsbuildinfo
+
+# DuckDB files are rebuilt from data/*.parquet (cli export-data --duckdb)
+*.duckdb
+*.duckdb.wal
