@@ -32,6 +32,7 @@ class BarBook:
     def __init__(self, bars: dict[str, list[Bar]]):
         self._bars = bars
         self._dates = {t: [b.date for b in bs] for t, bs in bars.items()}
+        self.macro: dict[str, list[tuple[date, float]]] = {}  # FRED series, set by the loader
 
     @classmethod
     def load(cls, db: Session, tickers: list[str]) -> "BarBook":

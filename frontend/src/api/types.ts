@@ -271,6 +271,7 @@ export interface Regime {
   regime: "favorable" | "neutral" | "defensive" | "unknown";
   points: number;
   max_points: number;
+  ratio: number;
   signals: RegimeSignal[];
   policy: { long: number; short: number };
   thresholds: Record<string, number>;
@@ -290,7 +291,7 @@ export interface SectorRow {
 }
 
 export interface SwingSignal {
-  category: "technical" | "sector" | "insider" | "congress" | "fundamentals";
+  category: "technical" | "sector" | "insider" | "congress" | "fundamentals" | "catalyst";
   direction: Direction;
   stance: "pro" | "con" | "neutral" | null;
   label: string;
@@ -395,6 +396,7 @@ export interface SwingBrief {
   regime: Regime;
   sectors: SectorRow[];
   events: SwingEvent[];
+  recent_filings: RecentFiling[];
   new_ideas: SwingIdea[];
   open_ideas: SwingIdea[];
   recently_closed: SwingIdea[];
@@ -402,4 +404,28 @@ export interface SwingBrief {
   review: SwingReview;
   rules: Record<string, number>;
   markdown: string;
+}
+
+export interface FilingItem {
+  code: string;
+  label: string;
+  polarity: number; // -1 red flag, 0 informational
+  kind: "serious" | "warning" | "earnings" | "info";
+}
+
+export interface Filing {
+  accession_no: string;
+  form: string;
+  filing_date: string;
+  report_date: string | null;
+  url: string | null;
+  items: FilingItem[];
+}
+
+export interface RecentFiling {
+  date: string;
+  ticker: string;
+  form: string;
+  url: string | null;
+  items: FilingItem[];
 }

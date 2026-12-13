@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..config import get_scoring_config
 from ..ingestion import targets
-from ..models import Alert, FactFundamentals, SwingIdea, SwingIdeaOutcome
+from ..ingestion.filings import describe_items
+from ..models import Alert, FactFiling, FactFundamentals, FactMacro, SwingIdea, SwingIdeaOutcome
 from . import ideas as ideas_mod
 from .bars import BarBook
 from .market import regime as compute_regime
@@ -36,8 +37,18 @@ def _market_tickers(cfg: dict[str, Any]) -> list[str]:
     return [cfg["benchmark_ticker"], *sector_etfs(cfg).values()]
 
 
+def load_macro(db: Session) -> dict[str, list[tuple[date, float]]]:
+    macro: dict[str, list[tuple[date, float]]] = {}
+    for r in db.execute(select(FactMacro.series_id, FactMacro.date, FactMacro.value)
+                        .order_by(FactMacro.series_id, FactMacro.date)):
+        macro.setdefault(r.series_id, []).append((r.date, r.value))
+    return macro
+
+
 def load(db: Session, cfg: dict[str, Any], tickers: list[str]) -> tuple[BarBook, Context]:
-    return BarBook.load(db, [*tickers, *_market_tickers(cfg)]), Context.load(db, tickers)
+    book = BarBook.load(db, [*tickers, *_market_tickers(cfg)])
+    book.macro = load_macro(db)
+    return book, Context.load(db, tickers)
 
 
 def default_as_of(book: BarBook, cfg: dict[str, Any]) -> date:
@@ -47,7 +58,7 @@ def default_as_of(book: BarBook, cfg: dict[str, Any]) -> date:
 def scan(db: Session, book: BarBook, ctx: Context, cfg: dict[str, Any], as_of: date,
          tickers: list[str]) -> dict[str, Any]:
     sectors = sector_strength(book, cfg, as_of)
-    reg = compute_regime(book, cfg, as_of, sectors)
+    reg = compute_regime(book, cfg, as_of, sectors, book.macro)
     setups = [evaluate(t, book, ctx, cfg, as_of, reg, sectors) for t in tickers]
     return {"as_of": as_of, "regime": reg, "sectors": sectors, "setups": setups}
 
@@ -139,6 +150,18 @@ def _events(db: Session, tickers: list[str], as_of: date) -> list[dict[str, Any]
     return sorted(events, key=lambda e: e["date"])
 
 
+def _recent_filings(db: Session, tickers: list[str], as_of: date) -> list[dict[str, Any]]:
+    """8-Ks filed in the last 7 days by tracked tickers (catalysts just out)."""
+    rows = db.scalars(
+        select(FactFiling).where(FactFiling.ticker.in_(tickers), FactFiling.form.like("8-K%"),
+                                 FactFiling.filing_date > as_of - timedelta(days=7),
+                                 FactFiling.filing_date <= as_of)
+        .order_by(FactFiling.filing_date.desc())
+    ).all()
+    return [{"date": f.filing_date, "ticker": f.ticker, "form": f.form, "url": f.url,
+             "items": describe_items(f.items)} for f in rows]
+
+
 def brief(db: Session, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = cfg or get_scoring_config()
     tickers = universe(db)
@@ -168,6 +191,7 @@ def brief(db: Session, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         "regime": result["regime"],
         "sectors": result["sectors"],
         "events": _events(db, tickers, as_of),
+        "recent_filings": _recent_filings(db, tickers, as_of),
         "new_ideas": [ideas_mod.idea_dict(i) for i in new_ideas],
         "open_ideas": [ideas_mod.idea_dict(i) for i in open_list],
         "recently_closed": [ideas_mod.idea_dict(i) for i in recent_closed],
@@ -193,7 +217,7 @@ def _pct(v: float | None) -> str:
 def to_markdown(b: dict[str, Any]) -> str:
     reg = b["regime"]
     lines = [f"# Swing brief — {b['as_of']}", "",
-             f"## Market regime: **{reg['regime']}** ({reg['points']:+d} of {reg['max_points']} signals)",
+             f"## Market regime: **{reg['regime']}** (net {reg['points']:+d} over {reg['max_points']} signals)",
              f"Risk multiplier: long x{reg['policy']['long']}, short x{reg['policy']['short']}.", ""]
     for s in reg["signals"]:
         mark = {1: "+", -1: "-", 0: "=", None: "?"}[s["direction"]]
@@ -207,6 +231,9 @@ def to_markdown(b: dict[str, Any]) -> str:
                          f"RS {_pct(s['rs'])} (1m {_pct(s['excess_fast'])}, 3m {_pct(s['excess_slow'])})")
     lines += ["", "## Events (next 5 sessions)", ""]
     lines += [f"- {e['date']}: {e['label']}" for e in b["events"]] or ["- None on record."]
+    lines += ["", "## 8-K filed in the last 7 days", ""]
+    lines += [f"- {f['date']} {f['ticker']}: " + "; ".join(i["label"] for i in f["items"])
+              for f in b["recent_filings"]] or ["- None."]
     lines += ["", "## New ideas", ""]
     if not b["new_ideas"]:
         lines.append("- None today.")

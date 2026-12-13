@@ -145,8 +145,27 @@ swing:
     vol_low_ratio: 0.9         # <0.9x = calm
     breadth_high: 0.6          # share of sector ETFs above their 50-day MA
     breadth_low: 0.4
-    favorable_min_points: 3    # sum of signal directions (+1/0/-1)
-    defensive_max_points: -2
+    # Classification on the average vote of the signals that have data
+    # (sum of +1/0/-1 divided by their count), so a missing source never
+    # shifts the bar: 3 of 5 = 0.6, -2 of 5 = -0.4.
+    favorable_min_ratio: 0.6
+    defensive_max_ratio: -0.4
+  # Macro votes in the regime (FRED, keyless). Credit spreads widening fast =
+  # stress; VIX level = fear gauge. Missing series are listed, never counted.
+  macro:
+    credit_spread_series: BAMLH0A0HYM2   # ICE BofA US High Yield OAS, percent
+    credit_change_bars: 63               # ~3 months
+    credit_widening_pp: 0.5              # +0.5 pp or more = stress (-1)
+    credit_tightening_pp: -0.3           # -0.3 pp or more = easing (+1)
+    vix_series: VIXCLS
+    vix_calm: 16                         # below = +1
+    vix_stress: 25                       # above = -1
+  # Catalysts from SEC 8-K filings (item codes) and the price reaction to the
+  # latest earnings release (post-earnings drift tends to follow the gap).
+  catalysts:
+    lookback_days: 30            # red-flag 8-K items this recent vote against longs
+    earnings_reaction_days: 45   # how long an earnings reaction keeps voting
+    reaction_threshold: 0.03     # |next-session move| above this = a directional vote
   # Risk multiplier per side and regime (0 = that side is switched off).
   regime_policy:
     favorable: {long: 1.0, short: 0.0}

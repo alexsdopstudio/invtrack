@@ -122,15 +122,24 @@ jqcheck "bullish band measured" "[b for b in d['bands'] if b['band']=='bullish']
 check "politician leaderboard" 200 GET /api/politicians
 jqcheck "members ranked, skill weights present" "d[0]['mean_excess'] is not None and any(p['weight'] != 1.0 for p in d)"
 
+echo "--- filings & catalysts ---"
+check "ticker filings" 200 GET /api/tickers/NVDA/filings
+jqcheck "earnings 8-K decoded" "any(f['form']=='8-K' and f['items'][0]['code']=='2.02' and f['items'][0]['kind']=='earnings' for f in d)"
+check "8-K red flag in risks" 200 GET /api/tickers/UNH/risks
+jqcheck "UNH impairment flagged from 8-K" "any(f['id']=='8k_2_06' for f in d)"
+
 echo "--- swing ---"
 check "swing brief" 200 GET /api/swing/brief
-jqcheck "regime classified with sourced signals" "d['regime']['regime'] in ('favorable','neutral','defensive','unknown') and len(d['regime']['signals']) == 5 and all(s['source'] for s in d['regime']['signals'])"
+jqcheck "regime classified with sourced signals" "d['regime']['regime'] in ('favorable','neutral','defensive','unknown') and len(d['regime']['signals']) == 7 and all(s['source'] for s in d['regime']['signals'])"
 jqcheck "sector ETFs ranked" "sum(1 for s in d['sectors'] if s['rank']) >= 3 and any(s['status']=='leading' for s in d['sectors'])"
 jqcheck "every setup explains its status" "len(d['setups']) >= 3 and all(s['status']=='idea' or s['reason'] for s in d['setups'])"
+jqcheck "FRED macro votes in the regime" "all(s['direction'] is not None for s in d['regime']['signals'] if s['id'] in ('credit','vix'))"
+jqcheck "recent 8-Ks in the brief with decoded items" "any(f['ticker']=='PLTR' and f['items'][0]['code']=='1.01' for f in d['recent_filings'])"
+jqcheck "catalyst category voted on setups" "any(sig['category']=='catalyst' and sig['direction'] is not None for s in d['setups'] for sig in s['signals'])"
 jqcheck "brief rendered as markdown" "d['markdown'].startswith('# Swing brief')"
 check "swing brief markdown" 200 GET /api/swing/brief.md
 check "swing ideas (replayed history)" 200 GET "/api/swing/ideas?status=closed"
-jqcheck "closed ideas graded in R with full plan" "len(d) >= 5 and all(i['outcome']['r_multiple'] is not None and i['stop'] and i['shares'] >= 1 and len(i['signals']) == 5 for i in d)"
+jqcheck "closed ideas graded in R with full plan" "len(d) >= 5 and all(i['outcome']['r_multiple'] is not None and i['stop'] and i['shares'] >= 1 and len(i['signals']) == 6 for i in d)"
 jqcheck "plans carry sizing provenance" "all('risk_budget' in i['plan']['sizing'] for i in d)"
 IDEA=$(python3 -c "import json; print(json.load(open('/tmp/last_body'))[0]['id'])")
 check "swing idea detail" 200 GET /api/swing/ideas/$IDEA

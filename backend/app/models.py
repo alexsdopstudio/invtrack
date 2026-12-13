@@ -248,3 +248,36 @@ class SwingIdeaOutcome(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     idea: Mapped[SwingIdea] = relationship(back_populates="outcome")
+
+
+class FactFiling(Base):
+    """SEC filings index (8-K with item codes, 10-Q, 10-K) from the
+    data.sec.gov submissions feed: the catalyst calendar. filing_date is when
+    it became public — the point-in-time key."""
+
+    __tablename__ = "fact_filing"
+
+    accession_no: Mapped[str] = mapped_column(String(32), primary_key=True)
+    ticker: Mapped[str] = mapped_column(String(12), index=True)
+    cik: Mapped[str | None] = mapped_column(String(10))
+    form: Mapped[str] = mapped_column(String(16))
+    filing_date: Mapped[date] = mapped_column(Date, index=True)
+    report_date: Mapped[date | None] = mapped_column(Date)
+    items: Mapped[str | None] = mapped_column(String(128))  # 8-K item codes, e.g. "2.02,9.01"
+    primary_doc: Mapped[str | None] = mapped_column(String(255))
+    url: Mapped[str | None] = mapped_column(String(512))
+    raw: Mapped[dict[str, Any] | None] = mapped_column(JsonCol)
+    source: Mapped[str] = mapped_column(String(32), default="sec_edgar")
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FactMacro(Base):
+    """Daily macro/market series from FRED (keyless CSV download)."""
+
+    __tablename__ = "fact_macro"
+
+    series_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    date: Mapped[date] = mapped_column(Date, primary_key=True)
+    value: Mapped[float] = mapped_column(Float)
+    source: Mapped[str] = mapped_column(String(32), default="fred")
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

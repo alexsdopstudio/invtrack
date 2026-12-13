@@ -14,6 +14,7 @@ from typing import Any
 from .bars import BarBook, realized_vol, sma, window_return
 
 PRICE_SOURCE = "yfinance daily prices"
+TRADING_YEAR = 252
 
 
 def _signal(sig_id: str, label: str, direction: int | None, value: Any, detail: str,
@@ -95,11 +96,58 @@ def _vol_ratio(bench, n: int) -> tuple[float | None, float | None]:
     return current, (current / base if base > 0 else None)
 
 
-TRADING_YEAR = 252
+MacroBook = dict[str, list[tuple[date, float]]]  # series -> ascending (date, value)
+
+
+def macro_upto(macro: MacroBook | None, series: str | None, as_of: date) -> list[tuple[date, float]]:
+    """Observations published by as_of (FRED posts a day's value the next day)."""
+    if not macro or not series:
+        return []
+    return [(d, v) for d, v in macro.get(series, []) if d < as_of]
+
+
+def _macro_signals(macro: MacroBook | None, cfg: dict[str, Any], as_of: date) -> list[dict[str, Any]]:
+    mcfg = cfg["swing"].get("macro") or {}
+    out = []
+    credit_id = mcfg.get("credit_spread_series")
+    if credit_id:
+        obs = macro_upto(macro, credit_id, as_of)
+        n = mcfg["credit_change_bars"]
+        src = f"FRED {credit_id}"
+        if len(obs) > n:
+            (d0, v0), (d1, v1) = obs[-n - 1], obs[-1]
+            change = v1 - v0
+            direction = (-1 if change >= mcfg["credit_widening_pp"]
+                         else 1 if change <= mcfg["credit_tightening_pp"] else 0)
+            mood = {1: "easing", 0: "stable", -1: "widening — credit stress"}[direction]
+            out.append(_signal(
+                "credit", "High-yield credit spreads", direction, round(change, 3),
+                f"High-yield spread {v1:.2f}% vs {v0:.2f}% on {d0.isoformat()} "
+                f"({change:+.2f} pp, {mood}).", src, d1))
+        else:
+            out.append(_signal("credit", "High-yield credit spreads", None, None,
+                               "Series not ingested (run `ingest macro`).", src, None))
+    vix_id = mcfg.get("vix_series")
+    if vix_id:
+        obs = macro_upto(macro, vix_id, as_of)
+        src = f"FRED {vix_id}"
+        if obs:
+            d1, v = obs[-1]
+            direction = 1 if v < mcfg["vix_calm"] else -1 if v > mcfg["vix_stress"] else 0
+            mood = {1: "calm", 0: "normal", -1: "fear"}[direction]
+            out.append(_signal(
+                "vix", "VIX (implied volatility)", direction, round(v, 2),
+                f"VIX {v:.1f} ({mood}; calm < {mcfg['vix_calm']}, stress > {mcfg['vix_stress']}).",
+                src, d1))
+        else:
+            out.append(_signal("vix", "VIX (implied volatility)", None, None,
+                               "Series not ingested (run `ingest macro`).", src, None))
+    return out
 
 
 def regime(book: BarBook, cfg: dict[str, Any], as_of: date,
-           sectors: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+           sectors: list[dict[str, Any]] | None = None,
+           macro: MacroBook | None = None) -> dict[str, Any]:
     sw = cfg["swing"]
     rcfg = sw["regime"]
     benchmark = cfg["benchmark_ticker"]
@@ -167,13 +215,16 @@ def regime(book: BarBook, cfg: dict[str, Any], as_of: date,
         signals.append(_signal("volatility", "Volatility stress", None, None,
                                "Not enough history for a volatility baseline.", src, bar_date))
 
+    signals += _macro_signals(macro, cfg, as_of)
+
     known = [s for s in signals if s["direction"] is not None]
     points = sum(s["direction"] for s in known)
+    ratio = points / len(known) if known else 0.0
     if len(known) < 3:
         label = "unknown"
-    elif points >= rcfg["favorable_min_points"]:
+    elif ratio >= rcfg["favorable_min_ratio"] - 1e-9:
         label = "favorable"
-    elif points <= rcfg["defensive_max_points"]:
+    elif ratio <= rcfg["defensive_max_ratio"] + 1e-9:
         label = "defensive"
     else:
         label = "neutral"
@@ -185,10 +236,11 @@ def regime(book: BarBook, cfg: dict[str, Any], as_of: date,
         "regime": label,
         "points": points,
         "max_points": len(known),
+        "ratio": round(ratio, 3),
         "signals": signals,
         "policy": {"long": policy["long"], "short": policy["short"]},
         "thresholds": {
-            "favorable_min_points": rcfg["favorable_min_points"],
-            "defensive_max_points": rcfg["defensive_max_points"],
+            "favorable_min_ratio": rcfg["favorable_min_ratio"],
+            "defensive_max_ratio": rcfg["defensive_max_ratio"],
         },
     }

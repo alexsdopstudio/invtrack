@@ -293,9 +293,10 @@ class RegimeOut(BaseModel):
     regime: str  # favorable | neutral | defensive | unknown
     points: int
     max_points: int
+    ratio: float
     signals: list[RegimeSignal]
     policy: dict[str, float]
-    thresholds: dict[str, int]
+    thresholds: dict[str, float]
 
 
 class SectorRow(BaseModel):
@@ -312,7 +313,7 @@ class SectorRow(BaseModel):
 
 
 class SwingSignal(BaseModel):
-    category: str  # technical | sector | insider | congress | fundamentals
+    category: str  # technical | sector | insider | congress | fundamentals | catalyst
     direction: int | None
     stance: str | None = None  # pro | con | neutral | None (missing)
     label: str
@@ -384,6 +385,30 @@ class SwingEvent(BaseModel):
     source: str
 
 
+class FilingItem(BaseModel):
+    code: str
+    label: str
+    polarity: int  # -1 red flag, 0 informational
+    kind: str  # serious | warning | earnings | info
+
+
+class FilingOut(BaseModel):
+    accession_no: str
+    form: str
+    filing_date: date
+    report_date: date | None
+    url: str | None
+    items: list[FilingItem]
+
+
+class RecentFiling(BaseModel):
+    date: date
+    ticker: str
+    form: str
+    url: str | None
+    items: list[FilingItem]
+
+
 class SwingStats(BaseModel):
     n: int
     hit_rate: float | None
@@ -417,6 +442,7 @@ class SwingBrief(BaseModel):
     regime: RegimeOut
     sectors: list[SectorRow]
     events: list[SwingEvent]
+    recent_filings: list[RecentFiling]
     new_ideas: list[SwingIdeaOut]
     open_ideas: list[SwingIdeaOut]
     recently_closed: list[SwingIdeaOut]

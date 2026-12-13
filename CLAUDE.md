@@ -15,10 +15,10 @@ cd backend
 .venv/bin/python -m pytest tests -q         # all tests
 .venv/bin/python -m pytest tests/test_scoring.py::test_congress_cluster_bonus -q   # single test
 .venv/bin/python -m app.cli seed-demo       # synthetic demo data, no network needed
-.venv/bin/python -m app.cli ingest all      # live ingestion (also: tickers|congress|insider|fundamentals|prices), then rescores
+.venv/bin/python -m app.cli ingest all      # live ingestion (also: tickers|congress|insider|insider_scan|fundamentals|prices|filings|macro), then rescores
 .venv/bin/uvicorn app.main:app --reload --port 8000
 .venv/bin/alembic revision --autogenerate -m "..." && .venv/bin/alembic upgrade head
-bash smoke_api.sh                           # ~95 checks against a running, demo-seeded server on :8000
+bash smoke_api.sh                           # ~100 checks against a running, demo-seeded server on :8000
 
 # Frontend (Vite + React + TS + Tailwind v4)
 cd frontend
@@ -42,13 +42,15 @@ Data flows bronze→gold: ingestion writes fact tables (each row keeps its `raw`
 - **Scoring** (`scoring/`): three components (fundamentals/congress/insider) each return `{score 0-100, source, data_as_of, inputs}` or `None`. `engine.compute_breakdown()` renormalizes weights across available components — a missing source is marked `"missing"` in the stored breakdown, **never a silent zero**. All weights/thresholds live in `backend/scoring.yaml` (also the `screener:` section) — deliberately user-tunable; don't hardcode.
 - **Screener** (`screener.py`): 7 pass/fail criteria; missing data = status `"unknown"`, never a silent verdict. Same principle as scoring.
 - **AI analysis** (`analysis/`): opt-in via `ANTHROPIC_API_KEY` (empty = feature disabled, 400 with setup hint). Fetches 10-K Items 1/1A/7 from EDGAR, single streamed Claude call (default `claude-opus-4-8`, adaptive thinking, no sampling params). Deliberately no RAG/vector DB. The model must never compute financial numbers — that's the structured pipeline's job. Reports cached per accession number in `ai_report`.
-- **Swing layer** (`swing/`): `bars.BarBook` loads daily bars once and serves them *up to a date* — every swing computation is point-in-time so `service.replay()` (used by the demo seed and `cli swing-replay`) never peeks ahead. `market.py` = regime (5 voting signals on the benchmark) + sector-ETF relative strength; `setups.py` = trend gate, per-category pro/con signals (each with source + as_of; missing = `direction: None`, never counted), refusal reasons, `build_plan` sizing; `ideas.py` = `swing_idea`/`swing_idea_outcome` persistence, conservative bar-by-bar grading in R, review metrics; `service.py` = `run_daily` (hooked after ingest via `run_daily_safe`, failure-isolated) and the brief (JSON + markdown). All rules under `swing:` in `scoring.yaml`. Sector ETFs are ingested by `ingestion/prices.py` from that config.
+- **Swing layer** (`swing/`): `bars.BarBook` loads daily bars once and serves them *up to a date* — every swing computation is point-in-time so `service.replay()` (used by the demo seed and `cli swing-replay`) never peeks ahead. `market.py` = regime (7 voting signals: benchmark trend, breadth, volatility, FRED credit spreads + VIX; classified on the average vote of signals with data) + sector-ETF relative strength; `setups.py` = trend gate, per-category pro/con signals (each with source + as_of; missing = `direction: None`, never counted), refusal reasons, `build_plan` sizing; `ideas.py` = `swing_idea`/`swing_idea_outcome` persistence, conservative bar-by-bar grading in R, review metrics; `service.py` = `run_daily` (hooked after ingest via `run_daily_safe`, failure-isolated) and the brief (JSON + markdown). All rules under `swing:` in `scoring.yaml`. Sector ETFs are ingested by `ingestion/prices.py` from that config.
 - **Read models** (`queries.py`): dashboard/ideas/stats queries are CTE-based SQLAlchemy (project preference). Must stay portable across SQLite and Postgres — no dialect-specific SQL outside the `JsonCol` variant in `models.py`.
 
 ### Data source reality (July 2026)
 
 - **Senate**: scraped from the official `efdsearch.senate.gov` (`ingestion/senate_efd.py`) — CSRF/agreement handshake, paged DataTables JSON, per-report HTML tables parsed by *header name*, not column position. Paper filings skipped.
 - **House**: the community Stock Watcher dataset is **defunct**; `HOUSE_DATA_URL` env accepts a mirror with the same row schema. House ingest erroring is expected and non-fatal.
+- **SEC filings** (`ingestion/filings.py`): the same data.sec.gov submissions JSON as Form 4 ingestion, kept for forms 8-K/10-Q/10-K. 8-K `items` codes are decoded by `filings.ITEMS` (label + polarity) — that table drives swing catalysts and 8-K risk flags; extend it there, not inline.
+- **FRED** (`ingestion/macro.py`): keyless CSV `fredgraph.csv?id=...` (header `observation_date`, missing = `.`). Series ids live in `scoring.yaml` `swing.macro`. Regime reads only observations dated strictly before `as_of` (published next day).
 - yfinance quirk: `debtToEquity` comes as a percentage (154.3 = 1.543×) — divide by 100 (see `fundamentals.snapshot_from_info`).
 
 ### Frontend (`frontend/src/`)

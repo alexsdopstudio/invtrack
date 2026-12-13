@@ -192,16 +192,23 @@ idempotent per filing.
 
 The **Swing** page is an after-close brief built as a funnel:
 
-1. **Market regime** — five signals on SPY (vs 200-day and 50-day averages, 50/200
-   cross, breadth across the 11 SPDR sector ETFs, volatility vs its 1-year median)
-   each vote +1/0/−1 → `favorable`, `neutral` or `defensive`. The regime sets a
+1. **Market regime** — seven signals each vote +1/0/−1: SPY vs its 200-day and
+   50-day averages, the 50/200 cross, breadth across the 11 SPDR sector ETFs,
+   realized volatility vs its 1-year median, and two FRED macro series
+   (high-yield credit spreads widening/easing over 3 months, VIX level). The
+   average vote of the signals that have data → `favorable`, `neutral` or
+   `defensive`. The regime sets a
    risk multiplier per side (`regime_policy`): e.g. shorts off in a favorable
    market, longs off in a defensive one.
 2. **Sector strength** — sector ETFs ranked by relative strength vs SPY
    (1-month + 3-month excess return); top third leads, bottom third lags.
 3. **Setups** — the trend is the gate (price on the right side of its 50-day
    average, averages stacked, beating/lagging the market). Then sector, insiders
-   (Form 4), congress and fundamentals each vote pro/con with source and date.
+   (Form 4), congress, fundamentals and **catalysts** each vote pro/con with
+   source and date. Catalysts come from SEC 8-K item codes: a red-flag item in the
+   last 30 days (restatement 4.02, delisting 3.01, impairment 2.06, bankruptcy
+   1.03...) votes against; otherwise the price reaction to the latest earnings
+   release (Item 2.02) votes in its own direction (post-earnings drift).
    Missing data is listed, never counted.
 4. **Trade plan** — entry (last close), stop = 2×ATR, target = 2R, size from
    fixed-fractional risk (1% of the account × regime × side multipliers, capped
@@ -211,6 +218,11 @@ The **Swing** page is an after-close brief built as a funnel:
    (stop, target, invalidation, time stop; gaps through the stop exit at the
    open) and the review reports R multiples by side, regime, exit and by which
    signal categories supported the trade.
+
+Two extra keyless sources feed this: `ingest filings` (the data.sec.gov
+submissions feed — 8-K with item codes, 10-Q, 10-K; also shown on each ticker
+page and as risk flags) and `ingest macro` (FRED CSV download, no API key). Both
+run as part of `ingest all`.
 
 Every refused setup shows why (no trend, weak support, blocked by regime,
 earnings blackout, illiquid...). All rules live under `swing:` in

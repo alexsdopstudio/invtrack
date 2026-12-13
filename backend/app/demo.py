@@ -271,6 +271,47 @@ def seed_demo(db: Session) -> dict[str, int]:
                          "close": round(p, 2), "volume": float(rng_etf.randint(5_000_000, 20_000_000))})
         counts["prices"] += upsert_prices(db, etf, rows)
 
+    # SEC filings index (8-K item codes): the catalyst calendar. Every ticker
+    # gets a 10-Q; NVDA/CRWD/AAPL had earnings releases (their price reaction
+    # votes in swing setups), UNH a red-flag impairment + officer change.
+    from .ingestion.filings import upsert_filings
+
+    def filing(acc, ticker, cik, form, days_ago, items=None):
+        d = date.today() - timedelta(days=days_ago)
+        return {"accession_no": acc, "ticker": ticker, "cik": cik, "form": form,
+                "filing_date": d, "report_date": d, "items": items,
+                "primary_doc": f"{ticker.lower()}-demo.htm", "url": None, "raw": {"demo": True}}
+
+    filings = []
+    for n, (t, (_name, cik, _sector)) in enumerate({**DEMO_TICKERS, **DISCOVERY_TICKERS}.items()):
+        filings.append(filing(f"0000000000-26-1{n:05d}", t, cik, "10-Q", 60 + n))
+    filings += [
+        filing("0000000000-26-200001", "NVDA", "0001045810", "8-K", 20, "2.02,9.01"),
+        filing("0000000000-26-200002", "CRWD", "0001535527", "8-K", 12, "2.02,9.01"),
+        filing("0000000000-26-200003", "AAPL", "0000320193", "8-K", 35, "2.02,9.01"),
+        filing("0000000000-26-200004", "UNH", "0000731766", "8-K", 9, "2.06,5.02"),
+        filing("0000000000-26-200005", "PLTR", "0001321655", "8-K", 4, "1.01,7.01"),
+        filing("0000000000-26-200006", "MSFT", "0000789019", "8-K", 3, "2.02,9.01"),
+    ]
+    counts["filings"] = upsert_filings(db, filings)
+
+    # FRED macro series for the regime: high-yield spread drifting in a
+    # calm range, VIX mean-reverting around 16 with one stress spike.
+    from .ingestion.macro import upsert_series
+
+    rng_macro = random.Random(99)
+    oas, vix, oas_rows, vix_rows = 3.4, 16.0, [], []
+    for days_ago in range(365, 0, -1):
+        d = date.today() - timedelta(days=days_ago)
+        if d.weekday() >= 5:
+            continue
+        spike = 9.0 if 200 <= days_ago <= 205 else 0.0
+        oas = max(2.5, oas + rng_macro.gauss(0, 0.04) + (0.08 if 190 <= days_ago <= 215 else -0.005))
+        vix = max(10.0, vix + 0.15 * (16.0 - vix) + rng_macro.gauss(0, 1.0)) + spike * 0.3
+        oas_rows.append({"series_id": "BAMLH0A0HYM2", "date": d, "value": round(oas, 2)})
+        vix_rows.append({"series_id": "VIXCLS", "date": d, "value": round(vix, 2)})
+    counts["macro"] = upsert_series(db, "BAMLH0A0HYM2", oas_rows) + upsert_series(db, "VIXCLS", vix_rows)
+
     counts["scores"] = len(engine.compute_and_store(db))
 
     # Backdated score history (past ~5 months) so the "why did my score

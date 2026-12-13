@@ -3,6 +3,7 @@ import type {
   AlertItem,
   CongressTrade,
   DashboardRow,
+  Filing,
   Health,
   IdeaRow,
   IngestionRun,
@@ -70,6 +71,7 @@ export const api = {
   ingest: (source: string) =>
     request<IngestionRun[]>(`/api/ingest/${source}`, { method: "POST" }),
   ingestRuns: () => request<IngestionRun[]>("/api/ingest/runs"),
+  filings: (ticker: string) => request<Filing[]>(`/api/tickers/${ticker}/filings`),
   swingBrief: () => request<SwingBrief>("/api/swing/brief"),
   swingIdeas: (status: "all" | "open" | "closed" = "all") =>
     request<SwingIdea[]>(`/api/swing/ideas?status=${status}`),

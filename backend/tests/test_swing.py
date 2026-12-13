@@ -154,7 +154,9 @@ def test_regime_favorable_in_uptrend(db):
     r = regime(book, c, END)
     assert r["regime"] == "favorable"
     assert r["policy"] == {"long": 1.0, "short": 0.0}
-    assert all(s["source"] and s["as_of"] for s in r["signals"])
+    assert all(s["source"] and s["as_of"] for s in r["signals"] if s["direction"] is not None)
+    # macro series not ingested: listed as missing, not counted
+    assert {s["id"] for s in r["signals"] if s["direction"] is None} == {"credit", "vix"}
 
 
 def test_regime_defensive_in_downtrend(db):
@@ -198,9 +200,10 @@ def test_uptrend_becomes_long_idea_with_sourced_signals(db):
     s = evaluate("AAA", book, ctx, c, END, reg, sectors)
     assert s["side"] == "long" and s["status"] == "idea", s.get("reason")
     cats = {sig["category"]: sig for sig in s["signals"]}
-    assert set(cats) == {"technical", "sector", "insider", "congress", "fundamentals"}
+    assert set(cats) == {"technical", "sector", "insider", "congress", "fundamentals", "catalyst"}
     assert cats["technical"]["stance"] == "pro" and cats["sector"]["stance"] == "pro"
     assert "fundamentals" in s["missing"]  # never silently zero
+    assert "catalyst" in s["missing"]  # no filings ingested
     assert s["plan"]["stop"] < s["plan"]["entry"] < s["plan"]["target"]
 
 

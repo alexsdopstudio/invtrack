@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
+import FilingItems from "../components/FilingItems";
 import type {
   Direction,
   Regime,
@@ -114,7 +115,7 @@ function RegimeCard({ regime }: { regime: Regime }) {
   return (
     <Section
       title="1 · Market regime"
-      hint={`Each signal on ${regime.benchmark} votes +1/0/−1. ≥${regime.thresholds.favorable_min_points} = favorable, ≤${regime.thresholds.defensive_max_points} = defensive. The regime sets how much risk each side may take.`}
+      hint={`Price signals on ${regime.benchmark}, sector breadth and FRED macro each vote +1/0/−1. Average vote ≥ ${regime.thresholds.favorable_min_ratio} = favorable, ≤ ${regime.thresholds.defensive_max_ratio} = defensive; signals without data don't count. The regime sets how much risk each side may take.`}
     >
       <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <span className="text-2xl font-semibold capitalize" style={{ color: style.color }}>
@@ -122,7 +123,7 @@ function RegimeCard({ regime }: { regime: Regime }) {
         </span>
         <span className="tnum text-sm text-ink-2">
           {regime.points > 0 ? "+" : ""}
-          {regime.points} of {regime.max_points} signals
+          {regime.points} net over {regime.max_points} signals (avg {regime.ratio.toFixed(2)})
         </span>
         <span className="text-sm text-ink-2">
           Risk: <span className="font-medium text-ink">long {policy(regime.policy.long)}</span> ·{" "}
@@ -572,6 +573,27 @@ export default function SwingPage() {
               <li key={`${e.ticker}-${e.date}`} className="rounded-md border border-hairline px-3 py-1.5 text-sm">
                 <span className="tnum font-medium">{e.date}</span> · {e.label}{" "}
                 <span className="text-xs text-muted">({e.source})</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section
+        title="8-K filed in the last 7 days"
+        hint="Fresh catalysts from SEC EDGAR. Red-flag items vote against longs in the setups; earnings releases vote in the direction of the price reaction."
+      >
+        {brief.recent_filings.length === 0 ? (
+          <p className="text-sm text-ink-2">No 8-K filed by tracked tickers this week.</p>
+        ) : (
+          <ul className="flex flex-col gap-1.5">
+            {brief.recent_filings.map((f, i) => (
+              <li key={`${f.ticker}-${f.date}-${i}`} className="flex flex-wrap items-baseline gap-2 text-sm">
+                <span className="tnum text-ink-2">{f.date}</span>
+                <Link to={`/ticker/${f.ticker}`} className="font-medium hover:underline">
+                  {f.ticker}
+                </Link>
+                <FilingItems items={f.items} />
               </li>
             ))}
           </ul>

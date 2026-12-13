@@ -9,7 +9,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import FactCongressTrade, FactInsiderTrade, FactFundamentals, FactPrice
+from .ingestion.filings import describe_items
+from .models import FactCongressTrade, FactFiling, FactInsiderTrade, FactFundamentals, FactPrice
 from .screener import cash_runway_quarters
 
 WINDOW_DAYS = 90
@@ -128,6 +129,28 @@ def risk_flags(db: Session, ticker: str, today: date | None = None) -> list[dict
                 "Short cash runway",
                 f"At the current burn rate the company has ~{runway:.1f} quarters of cash "
                 "left — dilution or debt risk.",
+            ))
+
+    # 8-K red flags: restatement, delisting notice, bankruptcy, impairment...
+    filings = db.scalars(
+        select(FactFiling).where(
+            FactFiling.ticker == ticker,
+            FactFiling.form.like("8-K%"),
+            FactFiling.filing_date >= window_start,
+            FactFiling.filing_date <= today,
+        ).order_by(FactFiling.filing_date.desc())
+    ).all()
+    seen: set[str] = set()
+    for f in filings:
+        for item in describe_items(f.items):
+            if item["polarity"] >= 0 or item["code"] in seen:
+                continue
+            seen.add(item["code"])
+            flags.append(_flag(
+                f"8k_{item['code'].replace('.', '_')}",
+                "serious" if item["kind"] == "serious" else "warning",
+                item["label"],
+                f"8-K Item {item['code']} filed {f.filing_date} (SEC EDGAR).",
             ))
 
     return flags

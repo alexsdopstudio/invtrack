@@ -8,15 +8,18 @@ from ..db import get_db
 from ..models import (
     DimTicker,
     FactCongressTrade,
+    FactFiling,
     FactFundamentals,
     FactInsiderTrade,
     FactPrice,
     WatchlistItem,
 )
 from ..queries import latest_score_for, price_stats, score_history
+from ..ingestion.filings import describe_items
 from ..risk import risk_flags
 from ..schemas import (
     CongressTradeOut,
+    FilingOut,
     FundamentalsOut,
     InsiderTradeOut,
     PricePoint,
@@ -108,6 +111,23 @@ def insider_trades(ticker: str, limit: int = 100, db: Session = Depends(get_db))
         .order_by(FactInsiderTrade.transaction_date.desc())
         .limit(limit)
     ).all()
+
+
+@router.get("/{ticker}/filings", response_model=list[FilingOut])
+def filings(ticker: str, limit: int = 50, db: Session = Depends(get_db)):
+    """Recent SEC filings (8-K item codes decoded, 10-Q, 10-K) with links."""
+    dim = _get_ticker(db, ticker)
+    rows = db.scalars(
+        select(FactFiling)
+        .where(FactFiling.ticker == dim.ticker)
+        .order_by(FactFiling.filing_date.desc())
+        .limit(limit)
+    ).all()
+    return [
+        {"accession_no": f.accession_no, "form": f.form, "filing_date": f.filing_date,
+         "report_date": f.report_date, "url": f.url, "items": describe_items(f.items)}
+        for f in rows
+    ]
 
 
 @router.get("/{ticker}/stats", response_model=PriceStats)

@@ -23,13 +23,21 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import DimTicker, FactCongressTrade, FactFundamentals, FactInsiderTrade, Score
+from ..ingestion.filings import describe_items
+from ..models import (
+    DimTicker,
+    FactCongressTrade,
+    FactFiling,
+    FactFundamentals,
+    FactInsiderTrade,
+    Score,
+)
 from .bars import BarBook, atr, avg_dollar_volume, sma, window_return
 from .market import PRICE_SOURCE
 
 LOOKBACK_DAYS = 90
 FORM4_FILING_LAG_DAYS = 2
-CATEGORIES = ("technical", "sector", "insider", "congress", "fundamentals")
+CATEGORIES = ("technical", "sector", "insider", "congress", "fundamentals", "catalyst")
 
 
 @dataclass
@@ -41,6 +49,7 @@ class Context:
     congress: dict[str, list[FactCongressTrade]] = field(default_factory=dict)
     fundamentals: dict[str, list[FactFundamentals]] = field(default_factory=dict)
     scores: dict[str, list[Score]] = field(default_factory=dict)
+    filings: dict[str, list[FactFiling]] = field(default_factory=dict)
 
     @classmethod
     def load(cls, db: Session, tickers: list[str]) -> "Context":
@@ -62,6 +71,9 @@ class Context:
             ctx.fundamentals.setdefault(f.ticker, []).append(f)
         for s in db.scalars(select(Score).where(Score.ticker.in_(ts)).order_by(Score.computed_at)):
             ctx.scores.setdefault(s.ticker, []).append(s)
+        for f in db.scalars(select(FactFiling).where(FactFiling.ticker.in_(ts))
+                            .order_by(FactFiling.filing_date)):
+            ctx.filings.setdefault(f.ticker, []).append(f)
         return ctx
 
 
@@ -210,6 +222,54 @@ def _fundamentals(ticker: str, ctx: Context, as_of: date) -> dict[str, Any]:
                 "<=40 weak).", "yfinance fundamentals", as_of_d, round(value, 1))
 
 
+def _catalyst(ticker: str, ctx: Context, book: BarBook, cfg: dict[str, Any],
+              as_of: date) -> dict[str, Any]:
+    """8-K catalysts, point-in-time on filing date. A recent red-flag item
+    (restatement, delisting notice, impairment...) votes bearish; otherwise
+    the price reaction to the latest earnings release (Item 2.02) votes in
+    its own direction — post-earnings drift tends to follow the gap."""
+    c = cfg["swing"]["catalysts"]
+    all_filings = [f for f in ctx.filings.get(ticker, []) if f.filing_date <= as_of]
+    src = "SEC EDGAR 8-K"
+    if not ctx.filings.get(ticker):
+        return _sig("catalyst", None, "No SEC filings ingested",
+                    "Run `ingest filings` to load the 8-K catalyst calendar.", src, None)
+    recent_flags = [
+        (f, item) for f in all_filings
+        if f.form.startswith("8-K") and f.filing_date >= as_of - timedelta(days=c["lookback_days"])
+        for item in describe_items(f.items) if item["polarity"] < 0
+    ]
+    if recent_flags:
+        f, item = recent_flags[-1]
+        return _sig("catalyst", -1, f"Red-flag 8-K: {item['label']}",
+                    f"Item {item['code']} filed {f.filing_date.isoformat()} "
+                    f"({len(recent_flags)} red-flag item(s) in {c['lookback_days']} days).",
+                    f"{src} Item {item['code']}", f.filing_date)
+    earnings = [f for f in all_filings if "2.02" in (f.items or "")
+                and f.filing_date >= as_of - timedelta(days=c["earnings_reaction_days"])]
+    if earnings:
+        f = earnings[-1]
+        bars = book.upto(ticker, as_of)
+        before = [b for b in bars if b.date < f.filing_date]
+        after = [b for b in bars if b.date > f.filing_date]
+        if before and after:
+            reaction = after[0].close / before[-1].close - 1
+            th = c["reaction_threshold"]
+            direction = 1 if reaction >= th else -1 if reaction <= -th else 0
+            verdict = {1: "rallied on", -1: "sold off on", 0: "barely moved on"}[direction]
+            return _sig("catalyst", direction, f"Stock {verdict} earnings",
+                        f"Earnings 8-K (Item 2.02) filed {f.filing_date.isoformat()}: "
+                        f"{reaction:+.1%} from the prior close to the next session's close "
+                        f"(votes beyond ±{th:.0%}).",
+                        f"{src} Item 2.02 + {PRICE_SOURCE}", after[0].date, round(reaction, 4))
+        return _sig("catalyst", 0, "Earnings just released",
+                    f"Item 2.02 filed {f.filing_date.isoformat()}; reaction not measurable yet.",
+                    f"{src} Item 2.02", f.filing_date)
+    return _sig("catalyst", 0, "No recent catalyst",
+                f"No red-flag 8-K in {c['lookback_days']} days and no earnings release in "
+                f"{c['earnings_reaction_days']}.", src, all_filings[-1].filing_date if all_filings else None)
+
+
 def _earnings(ticker: str, ctx: Context, as_of: date, window: int) -> date | None:
     snaps = [f for f in ctx.fundamentals.get(ticker, []) if f.as_of <= as_of]
     if not snaps or snaps[-1].next_earnings_date is None:
@@ -247,6 +307,7 @@ def evaluate(ticker: str, book: BarBook, ctx: Context, cfg: dict[str, Any], as_o
         _insider(ticker, ctx, as_of),
         _congress(ticker, ctx, as_of),
         _fundamentals(ticker, ctx, as_of),
+        _catalyst(ticker, ctx, book, cfg, as_of),
     ]
     for s in signals:
         s["stance"] = (None if s["direction"] is None
