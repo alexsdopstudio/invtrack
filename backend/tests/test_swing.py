@@ -356,3 +356,19 @@ def test_before_ingested_history_is_missing_not_neutral():
     ctx.since["insider"] = date(2026, 6, 1)
     assert _insider("T", ctx, date(2025, 1, 2), cfg())["direction"] is None
     assert _insider("T", ctx, date(2026, 7, 1), cfg())["direction"] == 0
+
+
+def test_portfolio_limits_refuse_stacked_risk():
+    from types import SimpleNamespace
+
+    from app.swing.service import portfolio_refusal
+
+    c = cfg()
+    c["swing"]["portfolio"] = {"max_open_risk_pct": 0.025, "max_ideas_per_sector": 1}
+    setup = {"ticker": "NEW", "plan": {"risk_amount": 100.0}}
+    sectors = {"NEW": "Technology", "A": "Energy", "B": "Technology"}
+    two = [SimpleNamespace(ticker="A", risk_amount=100.0), SimpleNamespace(ticker="C", risk_amount=100.0)]
+    assert portfolio_refusal(setup, two[:1], sectors, c) is None
+    assert portfolio_refusal(setup, two, sectors, c)[0] == "portfolio_full"  # 300 > 2.5% of 10k
+    tech = [SimpleNamespace(ticker="B", risk_amount=50.0)]
+    assert portfolio_refusal(setup, tech, sectors, c)[0] == "sector_full"

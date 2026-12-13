@@ -44,7 +44,9 @@ def compute(db: Session, ticker: str, config: dict[str, Any], today: date) -> di
     # too few members have measurable history — everyone then counts as 1.0.
     from ..trackrecord import member_weights  # local import: avoid module cycle
 
-    weights = member_weights(db, config, today)
+    weights = config.get("_member_weights")
+    if weights is None:
+        weights = member_weights(db, config, today)
 
     half_life = cfg["decay_half_life_days"]
     net = 0.0

@@ -63,6 +63,8 @@ const STATUS_LABEL: Record<string, string> = {
   squeeze_risk: "Squeeze risk",
   data_quality: "Data error",
   too_small: "Size < 1 share",
+  portfolio_full: "Risk cap reached",
+  sector_full: "Sector limit",
   insufficient_history: "Short history",
   stale_prices: "Stale prices",
   no_atr: "No ATR",

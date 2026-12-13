@@ -30,12 +30,12 @@ def test_discovered_tickers_ranked_by_net_buying_excluding_watchlist(db):
     add_trade(db, "PLTR", "buy", 5, 100001, 250000, member="Sen. A")
     add_trade(db, "PLTR", "buy", 8, 100001, 250000, member="Sen. B")
     add_trade(db, "AVGO", "buy", 5, 1001, 15000)
-    add_trade(db, "XOM", "sell", 5, 500001, 1000000)  # net seller ranks last
+    add_trade(db, "XOM", "sell", 5, 500001, 1000000)  # net seller: not a discovery candidate
     add_trade(db, "OLD", "buy", 200, 500001, 1000000)  # outside 90d window
 
     result = discovered_tickers(db)
-    assert result == ["PLTR", "AVGO", "XOM"]
-    assert target_tickers(db) == ["NVDA", "PLTR", "AVGO", "XOM"]
+    assert result == ["PLTR", "AVGO"]
+    assert target_tickers(db) == ["NVDA", "PLTR", "AVGO"]
 
 
 def test_idea_rows_shape_and_ordering(db):

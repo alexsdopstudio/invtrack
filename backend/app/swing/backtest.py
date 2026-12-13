@@ -110,6 +110,7 @@ def run(db: Session, start: date, end: date, tickers: list[str] | None = None,
     open_: list[SimpleNamespace] = []
     closed: list[SimpleNamespace] = []
     skipped = 0
+    refused: dict[str, int] = defaultdict(int)
     coverage: dict[str, dict[str, list[int]]] = defaultdict(lambda: {c: [0, 0] for c in CATEGORIES})
     for d in days:
         for idea in list(open_):
@@ -131,16 +132,24 @@ def run(db: Session, start: date, end: date, tickers: list[str] | None = None,
                         c = coverage[str(d.year)][sig["category"]]
                         c[1] += 1
                         c[0] += sig["direction"] is not None
-            if s["status"] != "idea" or s["ticker"] in busy:
+        for s in sorted((x for x in result["setups"] if x["status"] == "idea"),
+                        key=lambda x: -x.get("net_support", 0)):
+            if s["ticker"] in busy:
+                continue
+            refusal = service.portfolio_refusal(s, open_, ctx.sectors, cfg)
+            if refusal:
+                refused[refusal[0]] += 1
                 continue
             p = s["plan"]
             open_.append(SimpleNamespace(
                 ticker=s["ticker"], side=s["side"], created_on=d, regime=result["regime"]["regime"],
                 entry=p["entry"], stop=p["stop"], target=p["target"], shares=p["shares"],
-                risk_per_share=p["risk_per_share"], signals=s["signals"], outcome=None))
+                risk_per_share=p["risk_per_share"], risk_amount=p["risk_amount"],
+                signals=s["signals"], outcome=None))
             busy.add(s["ticker"])
 
     summary = summarize(closed, skipped, len(open_), coverage)
+    summary["refused_by_portfolio"] = dict(refused)
     summary["notes"] = notes(source, start, end, names)
     out = {"start": start, "end": end, "universe_source": source, "universe_size": len(names),
            "sessions": len(days), "summary": summary}

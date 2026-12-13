@@ -63,6 +63,31 @@ def scan(db: Session, book: BarBook, ctx: Context, cfg: dict[str, Any], as_of: d
     return {"as_of": as_of, "regime": reg, "sectors": sectors, "setups": setups}
 
 
+def portfolio_refusal(setup: dict[str, Any], open_ideas: list[Any], sectors: dict[str, str | None],
+                      cfg: dict[str, Any]) -> tuple[str, str] | None:
+    """(status, reason) when adding this idea would break the portfolio
+    limits in swing.portfolio, else None. Works on live SwingIdea rows and
+    on the backtest's in-memory ideas alike."""
+    pf = cfg["swing"].get("portfolio") or {}
+    account = float(cfg["swing"]["account_size"])
+    cap = pf.get("max_open_risk_pct")
+    if cap is not None:
+        open_risk = sum(getattr(i, "risk_amount", 0.0) or 0.0 for i in open_ideas)
+        new_risk = setup["plan"]["risk_amount"]
+        if open_risk + new_risk > account * cap + 1e-9:
+            return ("portfolio_full",
+                    f"Open risk {open_risk:,.0f} + {new_risk:,.0f} would exceed the "
+                    f"{cap:.0%} of account cap ({account * cap:,.0f}).")
+    per_sector = pf.get("max_ideas_per_sector")
+    sector = sectors.get(setup["ticker"])
+    if per_sector is not None and sector:
+        same = sum(1 for i in open_ideas if sectors.get(i.ticker) == sector)
+        if same >= per_sector:
+            return ("sector_full", f"Already {same} open idea(s) in {sector} "
+                                   f"(limit {per_sector}): correlated bets.")
+    return None
+
+
 def run_daily(db: Session, as_of: date | None = None, cfg: dict[str, Any] | None = None,
               alerts: bool = True) -> dict[str, Any]:
     cfg = cfg or get_scoring_config()
@@ -72,21 +97,29 @@ def run_daily(db: Session, as_of: date | None = None, cfg: dict[str, Any] | None
 
     closed = ideas_mod.update_outcomes(db, book, cfg, as_of)
     result = scan(db, book, ctx, cfg, as_of, tickers)
-    busy = {i.ticker for i in ideas_mod.open_ideas(db)}
+    open_list = list(ideas_mod.open_ideas(db))
+    busy = {i.ticker for i in open_list}
     created: list[SwingIdea] = []
-    for setup in result["setups"]:
-        if setup["status"] != "idea":
-            continue
+    # strongest support first, so limited risk budget goes to the best setups
+    candidates = sorted((x for x in result["setups"] if x["status"] == "idea"),
+                        key=lambda x: -x.get("net_support", 0))
+    for setup in candidates:
         if setup["ticker"] in busy:
             setup["status"] = "already_open"
             setup["reason"] = "An idea on this ticker is still open."
+            continue
+        refusal = portfolio_refusal(setup, open_list, ctx.sectors, cfg)
+        if refusal:
+            setup["status"], setup["reason"] = refusal
             continue
         exists = db.scalar(select(SwingIdea.id).where(
             SwingIdea.ticker == setup["ticker"], SwingIdea.side == setup["side"],
             SwingIdea.created_on == as_of))
         if exists:
             continue
-        created.append(ideas_mod.create_idea(db, setup, result["regime"], as_of))
+        idea = ideas_mod.create_idea(db, setup, result["regime"], as_of)
+        created.append(idea)
+        open_list.append(idea)
         busy.add(setup["ticker"])
     db.commit()
 

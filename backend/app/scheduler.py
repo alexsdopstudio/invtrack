@@ -39,13 +39,15 @@ def start() -> BackgroundScheduler | None:
     _scheduler = BackgroundScheduler()
     _scheduler.add_job(
         refresh_job,
-        CronTrigger(hour=settings.auto_refresh_hour, minute=0),
+        # Tue-Sat: each run picks up the previous US session; Sunday and
+        # Monday mornings would only re-crawl unchanged weekend data.
+        CronTrigger(day_of_week="tue-sat", hour=settings.auto_refresh_hour, minute=0),
         id="daily_refresh",
         coalesce=True,
         max_instances=1,
     )
     _scheduler.start()
-    logger.info("auto-refresh scheduled daily at %02d:00", settings.auto_refresh_hour)
+    logger.info("auto-refresh scheduled Tue-Sat at %02d:00", settings.auto_refresh_hour)
     return _scheduler
 
 

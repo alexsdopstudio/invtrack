@@ -134,6 +134,11 @@ swing:
   costs:
     slippage_pct: 0.0005       # 5 bps per side
     commission_per_trade: 1.0
+  # Portfolio limits: ideas are not independent bets. Beyond these, a valid
+  # setup is refused as portfolio_full / sector_full instead of stacking risk.
+  portfolio:
+    max_open_risk_pct: 0.06    # sum of open ideas' risk, share of account (6 x 1%)
+    max_ideas_per_sector: 2
   max_holding_days: 20         # trading days before an idea expires at the close
   min_history: 60              # closes needed before a ticker can produce a setup
   min_avg_dollar_volume: 5000000   # 20-day average close x volume (liquidity)

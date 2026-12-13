@@ -52,17 +52,17 @@ Le due logiche danno risposte diverse sulla stessa cosa.
 ### ✅ 11. La data di deposito della Form 4 non viene salvata
 `FactInsiderTrade` non ha `filing_date`. Lo swing presume che la Form 4 sia pubblica 2 giorni dopo la transazione; le Form 4 depositate in ritardo violano questa ipotesi e lo score usa la data della transazione. Il dato è già nel feed: va salvato e usato come data "point-in-time".
 
-### 12. I pesi dei politici vengono ricalcolati per ogni ticker
+### ✅ 12. I pesi dei politici vengono ricalcolati per ogni ticker
 `scoring/congress.compute` chiama `member_weights`, che ricarica tutti i trade del Congresso e tutti i prezzi, **una volta per ogni ticker**. Con un file universo da 500 ticker sono 500 ricalcoli identici.
 **Correzione:** calcolare i pesi una volta per esecuzione e passarli al calcolo.
 
-### 13. Una seconda esecuzione nello stesso giorno può risultare "fallita"
+### ✅ 13. Una seconda esecuzione nello stesso giorno può risultare "fallita"
 `fundamentals.ingest`: un aggiornamento restituisce 0 righe. Se lo rilanci in giornata e anche un solo ticker dà errore, la condizione `count == 0` fa marcare **tutta l'esecuzione come fallita**, anche se 49 ticker su 50 sono andati bene.
 
-### 14. Lo scheduler gira anche nel weekend
+### ✅ 14. Lo scheduler gira anche nel weekend
 Scansione completa (inclusi ~30 minuti di insider market-wide) il sabato e la domenica, quando non ci sono prezzi nuovi. Limitarlo a martedì–sabato all'ora scelta (dopo la chiusura USA del giorno prima).
 
-### 15. La scoperta via Congresso include i venditori
+### ✅ 15. La scoperta via Congresso include i venditori
 `targets.discovered_tickers` ordina per acquisti netti ma non richiede che siano positivi: se i ticker sono pochi, finiscono nel radar anche ticker venduti in netto.
 
 ## Problemi di fondo (strategia)
@@ -80,7 +80,7 @@ Con 1 e 2 risolti e il punto P0-1 corretto, avresti in un giorno un'evidenza su 
 ### C. Lo score composito non è mai stato validato e i pesi sono arbitrari
 35/30/20/15 e le soglie dei fondamentali (P/E 15/25/40 uguale per software e banche) sono scelte a priori. I punti 2 e B sono il prerequisito per tararli su dati veri. Le soglie per settore sono il passo successivo.
 
-### D. Mancano costi e realismo nel sizing
+### ✅ D. Mancano costi e realismo nel sizing
 Niente commissioni, slippage o costo di prestito per gli short, niente limite all'esposizione totale (10 idee aperte = 10% del conto a rischio contemporaneamente, spesso nello stesso settore).
 **Proposta:** rischio massimo aperto totale e per settore in `scoring.yaml`; le idee oltre il limite diventano "portfolio_full".
 

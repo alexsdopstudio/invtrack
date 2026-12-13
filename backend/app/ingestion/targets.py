@@ -56,6 +56,7 @@ def discovered_tickers(db: Session, limit: int = DISCOVERY_LIMIT) -> list[str]:
             FactCongressTrade.ticker.not_in(select(WatchlistItem.ticker)),
         )
         .group_by(FactCongressTrade.ticker)
+        .having(func.sum(_signed_midpoint()) > 0)  # net buyers only
         .order_by(func.sum(_signed_midpoint()).desc())
         .limit(limit)
     )

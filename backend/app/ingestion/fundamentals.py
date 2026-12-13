@@ -145,6 +145,8 @@ def ingest(db: Session) -> int:
         except Exception as exc:  # noqa: BLE001 - per-ticker isolation
             logger.warning("fundamentals failed for %s: %s", ticker, exc)
             errors.append(f"{ticker}: {exc}")
-    if errors and count == 0 and tickers:
-        raise RuntimeError("; ".join(errors))
+    # Fail the run only when every ticker failed: a same-day re-run updates
+    # rows (count 0) and must not be reported as a failure for one bad ticker.
+    if errors and len(errors) == len(tickers):
+        raise RuntimeError("; ".join(errors[:5]))
     return count

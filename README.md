@@ -160,8 +160,8 @@ dressed up as proof.
 ## Auto-refresh & alerts
 
 A background scheduler ingests all sources, rescores, and runs alert
-detection daily (`AUTO_REFRESH_ENABLED` / `AUTO_REFRESH_HOUR` in `.env`,
-default 07:00). Alerts fire for: new congressional trades on watchlist
+detection Tuesday to Saturday — each run picks up the previous US session
+(`AUTO_REFRESH_ENABLED` / `AUTO_REFRESH_HOUR` in `.env`, default 07:00). Alerts fire for: new congressional trades on watchlist
 tickers, new insider Form 4 buys/sells, and composite-score crossings of the
 60/40 bands. They appear in the dashboard's **Activity** feed (with an unread
 badge in the header) and can optionally be pushed to any JSON webhook via
@@ -239,7 +239,11 @@ every yfinance close with it and warns when they disagree by more than 2%
 Every refused setup shows why (no trend, weak support, blocked by regime,
 earnings blackout, illiquid...). All rules live under `swing:` in
 `backend/scoring.yaml` — set `account_size` to your own. The pipeline runs after
-every ingest and on the daily schedule; also:
+every ingest and on the daily schedule. Ideas are also capped as a
+portfolio (`swing.portfolio`: total open risk, ideas per sector). Run
+`python -m app.cli backtest --years 5` (or the button on the Swing page) to
+replay the rules over five years of prices — ideally with `UNIVERSE_FILE`
+pointing at a fixed list such as the S&P 500. Also:
 
 ```bash
 .venv/bin/python -m app.cli swing                    # grade + generate today, print the brief

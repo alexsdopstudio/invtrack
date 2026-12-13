@@ -74,9 +74,15 @@ def compute_and_store(db: Session, tickers: list[str] | None = None) -> list[Sco
         # Watchlist + congressional-discovery candidates, so Radar ideas are
         # scored on the same scale as tracked tickers.
         tickers = targets.target_tickers(db)
+    # Politician skill weights depend on all congress trades and prices, not
+    # on the ticker: compute them once per run instead of once per ticker.
+    from ..trackrecord import member_weights
+
+    config = dict(get_scoring_config())
+    config["_member_weights"] = member_weights(db, config)
     stored = []
     for ticker in tickers:
-        total, breakdown = compute_breakdown(db, ticker)
+        total, breakdown = compute_breakdown(db, ticker, config)
         if total is None:
             continue
         score = Score(ticker=ticker, total=total, components=breakdown)
