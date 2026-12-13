@@ -7,6 +7,7 @@
     python -m app.cli backfill-10b51   # re-fetch old Form 4s to fill the 10b5-1 plan flag (network)
     python -m app.cli swing            # grade open swing ideas + generate today's, print the brief
     python -m app.cli swing-replay --days 180   # point-in-time replay of past sessions
+    python -m app.cli export-vault --dir ../vault   # Obsidian vault: briefs, ideas, ticker hubs
 """
 
 import argparse
@@ -31,6 +32,8 @@ def main() -> None:
     sub.add_parser("swing")
     replay = sub.add_parser("swing-replay")
     replay.add_argument("--days", type=int, default=180)
+    vault = sub.add_parser("export-vault")
+    vault.add_argument("--dir", default="../vault")
     args = parser.parse_args()
 
     if args.command == "init-db":
@@ -81,6 +84,10 @@ def main() -> None:
 
             n = swing.replay(db, date.today() - timedelta(days=args.days), date.today())
             print(f"replayed {n} sessions")
+        elif args.command == "export-vault":
+            from .vault import write_vault
+
+            print(f"wrote {write_vault(db, args.dir)} notes to {args.dir}")
 
 
 if __name__ == "__main__":

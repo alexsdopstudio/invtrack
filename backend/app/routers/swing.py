@@ -1,13 +1,13 @@
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
-from ..models import SwingIdea, SwingIdeaOutcome
-from ..schemas import SwingBrief, SwingIdeaOut, SwingReview, SwingRunOut
+from ..models import SwingBriefArchive, SwingIdea, SwingIdeaOutcome
+from ..schemas import ArchivedBrief, ArchivedBriefRow, SwingBrief, SwingIdeaOut, SwingReview, SwingRunOut
 from ..swing import ideas, service
 
 router = APIRouter(prefix="/api/swing", tags=["swing"])
@@ -62,3 +62,32 @@ def review(days: int | None = None, db: Session = Depends(get_db)):
 def run(db: Session = Depends(get_db)):
     """Grade open ideas and generate today's (also runs after every ingest)."""
     return service.run_daily(db)
+
+
+@router.get("/briefs", response_model=list[ArchivedBriefRow])
+def archived_briefs(limit: int = 90, db: Session = Depends(get_db)):
+    """Past briefs, newest first (one per market date)."""
+    return db.scalars(
+        select(SwingBriefArchive).order_by(SwingBriefArchive.as_of.desc()).limit(limit)
+    ).all()
+
+
+@router.get("/briefs/{as_of}", response_model=ArchivedBrief)
+def archived_brief(as_of: date, db: Session = Depends(get_db)):
+    row = db.get(SwingBriefArchive, as_of)
+    if row is None:
+        raise HTTPException(404, f"no archived brief for {as_of}")
+    return row
+
+
+@router.get("/vault.zip")
+def vault_download(db: Session = Depends(get_db)):
+    """Obsidian vault (briefs, ideas, ticker hubs) as a zip — unzip into
+    your vault folder; files are regenerated on every export."""
+    from ..vault import vault_zip
+
+    return Response(
+        vault_zip(db),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="invtrack-vault.zip"'},
+    )

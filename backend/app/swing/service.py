@@ -4,7 +4,7 @@ run_daily(): grade open ideas -> regime -> sectors -> setups -> new ideas.
 brief(): read-only snapshot for the after-close brief (JSON + markdown)."""
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..config import get_scoring_config
 from ..ingestion import targets
 from ..ingestion.filings import describe_items
-from ..models import Alert, FactFiling, FactFundamentals, FactMacro, SwingIdea, SwingIdeaOutcome
+from ..models import Alert, FactFiling, FactFundamentals, FactMacro, SwingBriefArchive, SwingIdea, SwingIdeaOutcome
 from . import ideas as ideas_mod
 from .bars import BarBook
 from .market import regime as compute_regime
@@ -92,6 +92,7 @@ def run_daily(db: Session, as_of: date | None = None, cfg: dict[str, Any] | None
 
     if alerts:
         _alert_new_ideas(db, created, as_of)
+        archive_brief(db, cfg)
     logger.info("swing: %s regime on %s, %d new ideas, %d closed",
                 result["regime"]["regime"], as_of, len(created), len(closed))
     return {"as_of": as_of, "regime": result["regime"]["regime"],
@@ -275,3 +276,19 @@ def run_daily_safe(db: Session) -> dict[str, Any] | None:
         db.rollback()
         logger.exception("swing run failed")
         return None
+
+
+def archive_brief(db: Session, cfg: dict[str, Any] | None = None) -> SwingBriefArchive:
+    """Freeze today's brief (re-running the same day replaces it)."""
+    from fastapi.encoders import jsonable_encoder
+
+    b = brief(db, cfg)
+    row = db.get(SwingBriefArchive, b["as_of"]) or SwingBriefArchive(as_of=b["as_of"])
+    row.regime = b["regime"]["regime"]
+    row.new_ideas = len(b["new_ideas"])
+    row.markdown = b["markdown"]
+    row.payload = jsonable_encoder({k: v for k, v in b.items() if k != "markdown"})
+    row.created_at = datetime.now(timezone.utc)
+    db.add(row)
+    db.commit()
+    return row

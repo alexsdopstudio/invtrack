@@ -460,3 +460,15 @@ export interface DataHealth {
     error: string | null;
   }[];
 }
+
+export interface ArchivedBriefRow {
+  as_of: string;
+  regime: string;
+  new_ideas: number;
+  created_at: string;
+}
+
+export interface ArchivedBrief extends ArchivedBriefRow {
+  markdown: string;
+  payload: Record<string, unknown>;
+}

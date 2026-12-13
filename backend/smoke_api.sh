@@ -159,6 +159,15 @@ check "unknown idea" 404 GET /api/swing/ideas/999999
 check "bad status filter" 400 GET "/api/swing/ideas?status=nope"
 check "swing review" 200 GET /api/swing/review
 jqcheck "review in R multiples by side and category" "d['overall']['n'] >= 5 and d['overall']['avg_r'] is not None and 'long' in d['by_side'] and 'insider' in d['by_category']"
+check "archived briefs" 200 GET /api/swing/briefs
+jqcheck "today's brief archived by the daily run" "len(d) >= 1 and d[0]['regime']"
+BDATE=$(python3 -c "import json; print(json.load(open('/tmp/last_body'))[0]['as_of'])")
+check "archived brief detail" 200 GET /api/swing/briefs/$BDATE
+jqcheck "frozen markdown + payload" "d['markdown'].startswith('# Swing brief') and 'regime' in d['payload']"
+check "no brief for a random day" 404 GET /api/swing/briefs/2001-01-01
+code=$(curl -s -o /tmp/vault.zip -w "%{http_code}" "$B/api/swing/vault.zip")
+if [ "$code" = "200" ] && python3 -c "import zipfile; n=zipfile.ZipFile('/tmp/vault.zip').namelist(); assert 'InvTrack/README.md' in n and any(x.startswith('InvTrack/Ideas/') for x in n)"; then
+  echo "PASS  obsidian vault zip"; pass=$((pass+1)); else echo "FAIL  obsidian vault zip ($code)"; fail=$((fail+1)); fi
 check "swing run is idempotent" 200 POST /api/swing/run
 jqcheck "no duplicate ideas on rerun" "d['created'] == []"
 

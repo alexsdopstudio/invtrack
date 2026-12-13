@@ -235,6 +235,12 @@ every ingest and on the daily schedule; also:
 curl localhost:8000/api/swing/brief.md               # the brief as markdown
 ```
 
+Each live run also archives the day's brief (Swing page → Archive). For
+Obsidian: `python -m app.cli export-vault --dir ../vault` (or the "Download
+Obsidian vault" button) writes linked notes — `Briefs/`, `Ideas/` (frontmatter
+for Dataview), `Tickers/` hubs. Generated files are overwritten on each export;
+keep your own theses in separate notes that link to them.
+
 The replay only uses data knowable on each day (prices up to that date, Form 4s
 2 days after the trade, congress on disclosure date, scores by timestamp) — but
 fundamentals snapshots and congress/insider history only go back as far as you

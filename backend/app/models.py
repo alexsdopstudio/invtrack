@@ -287,3 +287,17 @@ class FactMacro(Base):
     value: Mapped[float] = mapped_column(Float)
     source: Mapped[str] = mapped_column(String(32), default="fred")
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SwingBriefArchive(Base):
+    """One archived after-close brief per market date (the latest run of the
+    day wins): what the desk said that day, frozen."""
+
+    __tablename__ = "swing_brief_archive"
+
+    as_of: Mapped[date] = mapped_column(Date, primary_key=True)
+    regime: Mapped[str] = mapped_column(String(16))
+    new_ideas: Mapped[int] = mapped_column(Integer, default=0)
+    markdown: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict[str, Any]] = mapped_column(JsonCol)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

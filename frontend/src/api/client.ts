@@ -1,6 +1,8 @@
 import type {
   AiReport,
   AlertItem,
+  ArchivedBrief,
+  ArchivedBriefRow,
   CongressTrade,
   DashboardRow,
   DataHealth,
@@ -74,6 +76,8 @@ export const api = {
   ingestRuns: () => request<IngestionRun[]>("/api/ingest/runs"),
   dataHealth: () => request<DataHealth>("/api/data-health"),
   filings: (ticker: string) => request<Filing[]>(`/api/tickers/${ticker}/filings`),
+  archivedBriefs: () => request<ArchivedBriefRow[]>("/api/swing/briefs"),
+  archivedBrief: (asOf: string) => request<ArchivedBrief>(`/api/swing/briefs/${asOf}`),
   swingBrief: () => request<SwingBrief>("/api/swing/brief"),
   swingIdeas: (status: "all" | "open" | "closed" = "all") =>
     request<SwingIdea[]>(`/api/swing/ideas?status=${status}`),

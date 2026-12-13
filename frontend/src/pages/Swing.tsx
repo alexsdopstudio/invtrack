@@ -505,6 +505,52 @@ function ReviewSection({ review, closed }: { review: SwingReview; closed: SwingI
   );
 }
 
+function BriefArchive() {
+  const { data: rows } = useQuery({ queryKey: ["swing-briefs"], queryFn: api.archivedBriefs });
+  const [selected, setSelected] = useState<string | null>(null);
+  const asOf = selected ?? rows?.[0]?.as_of ?? null;
+  const { data: brief } = useQuery({
+    queryKey: ["swing-brief-archived", asOf],
+    queryFn: () => api.archivedBrief(asOf as string),
+    enabled: asOf !== null,
+  });
+  return (
+    <Section
+      title="Archive: past briefs & Obsidian vault"
+      hint="Each day's brief is frozen as it was written. The vault export turns briefs, ideas and per-ticker hubs into linked markdown notes for Obsidian."
+    >
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {rows && rows.length > 0 ? (
+          <select
+            className="rounded-md border border-hairline bg-surface px-2 py-1.5 text-sm"
+            value={asOf ?? ""}
+            onChange={(e) => setSelected(e.target.value)}
+          >
+            {rows.map((r) => (
+              <option key={r.as_of} value={r.as_of}>
+                {r.as_of} · {r.regime} · {r.new_ideas} new
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="text-sm text-ink-2">No archived briefs yet — one is saved after every daily run.</span>
+        )}
+        <a
+          href="/api/swing/vault.zip"
+          className="ml-auto rounded-md border border-hairline px-3 py-1.5 text-sm hover:bg-div-mid"
+        >
+          Download Obsidian vault (.zip)
+        </a>
+      </div>
+      {brief && (
+        <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md border border-hairline bg-page p-3 text-xs text-ink-2">
+          {brief.markdown}
+        </pre>
+      )}
+    </Section>
+  );
+}
+
 // ---------- page ----------
 
 export default function SwingPage() {
@@ -516,7 +562,7 @@ export default function SwingPage() {
   const run = useMutation({
     mutationFn: api.swingRun,
     onSuccess: () => {
-      for (const k of ["swing-brief", "swing-review", "swing-closed"]) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ["swing-brief", "swing-review", "swing-closed", "swing-briefs", "swing-brief-archived"]) qc.invalidateQueries({ queryKey: [k] });
     },
   });
 
@@ -639,6 +685,8 @@ export default function SwingPage() {
       </Section>
 
       {review && <ReviewSection review={review} closed={closed ?? []} />}
+
+      <BriefArchive />
     </div>
   );
 }

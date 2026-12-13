@@ -498,3 +498,17 @@ class DataHealth(BaseModel):
     tickers: list[DataHealthTicker]
     macro: list[DataHealthMacro]
     sources: list[DataHealthSource]
+
+
+class ArchivedBriefRow(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    as_of: date
+    regime: str
+    new_ideas: int
+    created_at: datetime
+
+
+class ArchivedBrief(ArchivedBriefRow):
+    markdown: str
+    payload: dict[str, Any]
