@@ -63,6 +63,9 @@ TAGS: list[tuple[str, str, str]] = [
         "Assets",
     )],
     ("us-gaap", "CommonStockSharesOutstanding", "shares"),  # fallback when the cover page has none
+    # last resort for multi-class issuers whose per-class cover counts are
+    # dimensional (not in companyfacts): META, V, ...
+    ("us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding", "shares"),
     ("dei", "EntityCommonStockSharesOutstanding", "shares"),
 ]
 

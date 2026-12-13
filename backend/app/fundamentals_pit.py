@@ -148,19 +148,17 @@ def ttm(facts: dict[tuple, Fact], d: date, lag_years: int = 0) -> tuple[float, d
     return None
 
 
-def _merge_ttm(series: dict[str, list[Fact]], tags: list[str], d: date, lag_years: int = 0,
-               only: str | None = None):
-    """TTM from the alternative tag with the most recent period (companies
-    switch tags over time; ties go to the priority order). Tags are never
-    mixed inside one sum. Returns (value, period end, tag)."""
-    best = None
-    for tag in ([only] if only else tags):
-        facts = series.get(tag)
-        if facts:
-            got = ttm(visible(facts, d), d, lag_years)
-            if got is not None and (best is None or got[1] > best[1]):
-                best = (got[0], got[1], tag)
-    return best
+def _merge_ttm(series: dict[str, list[Fact]], tags: list[str], d: date, lag_years: int = 0):
+    """TTM over alternative tags for one concept. Companies switch tags over
+    time (e.g. 10-K under `Revenues`, 10-Qs under the ASC 606 tag), so the
+    visible facts are merged per period first — priority tag wins when two
+    tags cover the same period — and quarters are derived from the merged
+    series. Returns (value, period end)."""
+    merged: dict[tuple, Fact] = {}
+    for tag in reversed(tags):
+        if tag in series:
+            merged.update(visible(series[tag], d))
+    return ttm(merged, d, lag_years) if merged else None
 
 
 def _latest_instant(series: dict[str, list[Fact]], tags: list[str], d: date) -> tuple[float, date] | None:
@@ -256,6 +254,14 @@ class PitCompany:
             facts = [f for f in self.series.get("CommonStockSharesOutstanding", [])
                      if f.filed < d and f.start is None]
         if not facts:
+            # multi-class issuers (per-class cover counts are dimensional and
+            # absent from companyfacts): latest quarter's diluted weighted shares
+            facts = [f for f in self.series.get("WeightedAverageNumberOfDilutedSharesOutstanding", [])
+                     if f.filed < d and f.start is not None and QUARTER_DAYS[0] <= f.days <= QUARTER_DAYS[1]]
+            if facts:
+                f = max(facts, key=lambda f: (f.end, f.filed))
+                return f.value * self.split_factor_after(f.end), f.end
+        if not facts:
             return None
         last_filed = max(f.filed for f in facts)
         latest = [f for f in facts if f.filed == last_filed]
@@ -273,7 +279,7 @@ class PitCompany:
     def metrics(self, d: date) -> dict[str, Any]:
         s = self.series
         rev = _merge_ttm(s, REVENUE, d)
-        rev_prev = _merge_ttm(s, REVENUE, d, lag_years=1, only=rev[2]) if rev else None
+        rev_prev = _merge_ttm(s, REVENUE, d, lag_years=1)
         op = _merge_ttm(s, ["OperatingIncomeLoss"], d)
         ni = _merge_ttm(s, ["NetIncomeLoss"], d)
         gp = _merge_ttm(s, ["GrossProfit"], d)
