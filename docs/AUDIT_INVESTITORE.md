@@ -199,3 +199,35 @@ L'etichetta "bullish" non ha selezionato titoli migliori; i "bearish" hanno fatt
 - un universo senza survivorship bias;
 
 e misurare tutto con rendimenti corretti per il beta.
+
+### F2. Fondamentali point-in-time dagli XBRL SEC
+
+Ora i fondamentali si possono testare. Fonte: `ingest xbrl` (companyfacts SEC, ogni valore con la data di deposito), calcolo in `app/fundamentals_pit.py`. Ogni metrica è ricostruita **solo con i bilanci depositati prima di quella data**; le rettifiche successive non sono visibili in anticipo.
+- **Copertura:** 185 dei 200 titoli hanno bilanci XBRL (gli altri sono esteri senza dati SEC). Al 3 giugno 2024: crescita ricavi per 148 titoli, P/E per 119, margine operativo per 114 (le banche non lo riportano).
+- **Controlli a campione** contro i valori noti: AAPL (crescita FY22 +7,8%, P/E ~25), GOOGL, META (cap. ~$335B e P/E ~12 a gennaio 2023), NVDA, MSFT, KO coincidono.
+
+Risultati sui 200 titoli, 2022–2026 (rendimento in eccesso su SPY):
+
+| Fattore | 21 sedute: IC (t) / Q5−Q1 (t) | 63 sedute: IC (t) / Q5−Q1 (t) |
+|---|---|---|
+| **Score fondamentali** (regole live) | +0,011 (0,7) / +0,07% (0,2) | +0,039 (1,5) / +1,5% (1,1) |
+| Crescita ricavi YoY | +0,040 (1,5) / +1,6% (1,7) | **+0,101 (2,2) / +7,8% (2,3)** |
+| Margine operativo | −0,031 (−1,8) / −1,7% (−2,3) | −0,047 (−1,6) / −6,1% (−2,2) |
+| Earnings yield (inverso del P/E) | −0,005 (−0,2) / −1,4% (−1,5) | −0,036 (−0,8) / −5,5% (−1,9) |
+| FCF yield | 0,000 (0,0) / −1,0% (−1,2) | −0,034 (−0,6) / −4,8% (−1,6) |
+| Gross profitability | −0,022 (−1,0) / −1,5% (−1,9) | −0,052 (−1,5) / −5,1% (−1,6) |
+| Book/market | +0,014 (0,6) / 0,0% (0,0) | +0,009 (0,3) / −1,3% (−0,9) |
+| Debito/patrimonio basso | +0,007 (0,3) / +0,7% (1,0) | +0,038 (1,0) / +3,8% (1,8) |
+
+Fasce dello score fondamentali a 63 sedute: ≥60 **+2,6%**, 40–60 +2,2%, ≤40 +1,6% contro SPY (a 21 sedute nessun ordine).
+
+**Lettura onesta:**
+- **Lo score fondamentali (35% del peso) non ha evidenza significativa.** Il segno è giusto a 63 sedute e le fasce sono nell'ordine atteso, ma t 1,5 non basta.
+- **La crescita dei ricavi è l'unico fattore oltre t 2**, ma va presa con cautela:
+  - ho testato 11 fattori su 2 orizzonti: per puro caso ci si aspetta circa un risultato con t > 2;
+  - l'universo è quello di oggi, e i titoli che *oggi* sono tra i 200 più grandi sono proprio quelli che sono cresciuti. È il fattore più gonfiato dal survivorship bias;
+  - 15 date a 63 sedute sono poche.
+- **Valore e qualità (P/E basso, FCF, margini) hanno segno negativo** in questo periodo: hanno vinto i titoli con margini e rendimenti bassi. È coerente con un mercato 2023–26 guidato dalla crescita e dall'AI, e di nuovo con il survivorship bias (i "brutti" ancora nella lista di oggi sono quelli che si sono ripresi). Non è una prova che il valore non funzioni.
+- **Limiti residui:** rapporti non neutrali per settore (banche e REIT confrontati con le industriali, come nello score live); rendimenti non corretti per il beta; le società che hanno cambiato CIK (es. XOM nel 2025) hanno pochi anni di storico.
+
+**Conseguenza pratica:** con i dati gratuiti disponibili, nessuna componente dello score ha ancora un'evidenza solida. Il candidato più promettente è la crescita dei ricavi, che merita più peso solo se regge su un universo senza survivorship bias.
