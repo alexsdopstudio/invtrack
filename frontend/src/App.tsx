@@ -7,6 +7,7 @@ import ScreenerPage from "./pages/Screener";
 import TickerDetailPage from "./pages/TickerDetail";
 import DataHealthPage from "./pages/DataHealth";
 import FundsPage from "./pages/Funds";
+import IngestionLogPage from "./pages/IngestionLog";
 import SwingPage from "./pages/Swing";
 import TrackRecordPage from "./pages/TrackRecord";
 
@@ -40,7 +41,7 @@ export default function App() {
           <Link to="/" className="text-lg font-semibold tracking-tight">
             InvTrack
           </Link>
-          <nav className="flex items-baseline gap-1">
+          <nav className="flex flex-wrap items-baseline gap-1">
             <NavLink to="/" end className={navClass}>
               Dashboard
             </NavLink>
@@ -60,6 +61,9 @@ export default function App() {
             <NavLink to="/data-health" className={navClass}>
               Data health
             </NavLink>
+            <NavLink to="/ingestion" className={navClass}>
+              Ingestion log
+            </NavLink>
           </nav>
           <span className="ml-auto hidden text-sm text-ink-2 sm:inline">
             congressional + insider + fundamentals research
@@ -74,6 +78,7 @@ export default function App() {
           <Route path="/screener" element={<ScreenerPage />} />
           <Route path="/funds" element={<FundsPage />} />
           <Route path="/data-health" element={<DataHealthPage />} />
+          <Route path="/ingestion" element={<IngestionLogPage />} />
           <Route path="/track-record" element={<TrackRecordPage />} />
           <Route path="/ticker/:ticker" element={<TickerDetailPage />} />
         </Routes>

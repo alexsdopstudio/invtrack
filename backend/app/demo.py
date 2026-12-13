@@ -448,4 +448,66 @@ def seed_demo(db: Session) -> dict[str, int]:
 
     bt = backtest.run(db, date.today() - timedelta(days=330), date.today())
     counts["backtest_trades"] = bt["summary"]["overall"]["n"]
+    counts["ingestion_runs"] = seed_ingestion_log(db)
     return counts
+
+
+def _host(ok: int, failed: int = 0, fail_status: str = "403",
+          errors: list[str] | None = None, ok_status: str = "200") -> dict:
+    statuses = {ok_status: ok} if ok else {}
+    if failed:
+        statuses[fail_status] = failed
+    return {"ok": ok, "failed": failed, "statuses": statuses, "errors": errors or []}
+
+
+def seed_ingestion_log(db: Session, days: int = 14) -> int:
+    """Synthetic 14-day ingestion history (one daily refresh per day) so the
+    Ingestion log page renders offline. Mirrors real-world behaviour: the
+    House source is dead (403 every day), the Senate site blocked two
+    refreshes, Yahoo throttled a few tickers some days (partial), the rest
+    worked. Idempotent: skipped once call-tracked runs exist."""
+    from datetime import datetime, timezone
+
+    from .models import IngestionRun
+
+    if db.query(IngestionRun).filter(IngestionRun.calls_ok.is_not(None)).count():
+        return 0  # already seeded (or real call-tracked runs exist): leave them
+    n = 0
+    today = datetime.now(timezone.utc).replace(hour=7, minute=0, second=0, microsecond=0)
+    for ago in range(days - 1, -1, -1):
+        day = today - timedelta(days=ago)
+        if day.weekday() in (6, 0):  # scheduler runs Tue-Sat
+            continue
+        senate_blocked = ago in (3, 9)
+        yahoo_misses = 2 if ago in (1, 5, 8) else 0
+        plan = [
+            ("tickers", "ok", 10_300, {"www.sec.gov": _host(1)}, None),
+            ("congress", "ok" if not senate_blocked else "error", 0 if senate_blocked else 6 + ago % 5, {
+                "efdsearch.senate.gov": _host(0, 1, errors=["/search/home/: HTTP 403"])
+                if senate_blocked else _host(9 + ago % 7),
+                "house-stock-watcher-data.s3-us-west-2.amazonaws.com": _host(
+                    0, 1, errors=["/data/all_transactions.json: HTTP 403"]),
+            }, "[demo] all congressional sources failed (senate: 403 Forbidden; house: 403 Forbidden)"
+                if senate_blocked else None),
+            ("insider", "ok", 3 + ago % 4, {
+                "data.sec.gov": _host(6), "www.sec.gov": _host(4 + ago % 6)}, None),
+            ("fundamentals", "ok", 9, {"yfinance": _host(9, ok_status="ok")}, None),
+            ("prices", "ok", 25 - yahoo_misses, {"yfinance": _host(
+                25 - yahoo_misses, yahoo_misses, "no data",
+                [f"{t}: no bars returned" for t in ("AVGO", "PLTR")][:yahoo_misses], "ok")}, None),
+            ("filings", "ok", ago % 3, {"data.sec.gov": _host(6)}, None),
+            ("macro", "ok", 3, {"fred.stlouisfed.org": _host(3)}, None),
+            ("contracts", "ok", ago % 2, {"api.usaspending.gov": _host(6)}, None),
+        ]
+        for i, (source, status, rows, detail, error) in enumerate(plan):
+            started = day + timedelta(minutes=2 * i)
+            ok = sum(h["ok"] for h in detail.values())
+            failed = sum(h["failed"] for h in detail.values())
+            db.add(IngestionRun(
+                source=source, status=status, rows_upserted=rows, error=error,
+                started_at=started, finished_at=started + timedelta(seconds=40),
+                calls_ok=ok, calls_failed=failed, call_detail=detail,
+            ))
+            n += 1
+    db.commit()
+    return n

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import DimTicker, FactFundamentals, utcnow
-from . import targets
+from . import calls, targets
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +135,8 @@ def ingest(db: Session) -> int:
                 latest_quarterly_ocf(yft.quarterly_cashflow),
                 next_earnings_from_calendar(yft.calendar),
             )
+            calls.record("yfinance", bool(info), error=None if info else "empty info",
+                         target=ticker)
             count += upsert_snapshot(db, ticker, snapshot, date.today())
             sector = info.get("sector")
             if sector:
@@ -144,6 +146,7 @@ def ingest(db: Session) -> int:
                     db.commit()
         except Exception as exc:  # noqa: BLE001 - per-ticker isolation
             logger.warning("fundamentals failed for %s: %s", ticker, exc)
+            calls.record("yfinance", False, error=str(exc), target=ticker)
             errors.append(f"{ticker}: {exc}")
     # Fail the run only when every ticker failed: a same-day re-run updates
     # rows (count 0) and must not be reported as a failure for one bad ticker.

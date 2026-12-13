@@ -13,6 +13,7 @@ import type {
   Filing,
   Health,
   IdeaRow,
+  IngestDaily,
   IngestionRun,
   InsiderIdeaRow,
   InsiderTrade,
@@ -77,7 +78,15 @@ export const api = {
     request(`/api/watchlist/${ticker}`, { method: "DELETE" }),
   ingest: (source: string) =>
     request<IngestionRun[]>(`/api/ingest/${source}`, { method: "POST" }),
-  ingestRuns: () => request<IngestionRun[]>("/api/ingest/runs"),
+  ingestRuns: (params: { day?: string; source?: string; limit?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (params.day) q.set("day", params.day);
+    if (params.source) q.set("source", params.source);
+    if (params.limit) q.set("limit", String(params.limit));
+    const qs = q.toString();
+    return request<IngestionRun[]>(`/api/ingest/runs${qs ? `?${qs}` : ""}`);
+  },
+  ingestDaily: (days = 30) => request<IngestDaily>(`/api/ingest/daily?days=${days}`),
   dataHealth: () => request<DataHealth>("/api/data-health"),
   contracts: (ticker: string) => request<Contract[]>(`/api/tickers/${ticker}/contracts`),
   funds: () => request<Fund[]>("/api/funds"),

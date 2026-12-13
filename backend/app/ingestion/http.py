@@ -7,13 +7,14 @@ import time
 import httpx
 
 from ..config import get_settings
+from .calls import CountingClient
 
 MIN_INTERVAL_SECONDS = 0.5
 _last_request = 0.0
 
 
 def client() -> httpx.Client:
-    return httpx.Client(
+    return CountingClient(
         timeout=30.0,
         follow_redirects=True,
         headers={"User-Agent": get_settings().sec_edgar_user_agent},
@@ -30,7 +31,7 @@ BROWSER_UA = (
 
 
 def browser_client() -> httpx.Client:
-    return httpx.Client(
+    return CountingClient(
         timeout=30.0,
         follow_redirects=True,
         headers={

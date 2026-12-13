@@ -25,7 +25,7 @@ export default function Dashboard() {
 
   const { data: runs } = useQuery({
     queryKey: ["ingest-runs"],
-    queryFn: api.ingestRuns,
+    queryFn: () => api.ingestRuns(),
     refetchInterval: refresh.isPending ? 3000 : false,
   });
   const lastRun = runs?.[0];

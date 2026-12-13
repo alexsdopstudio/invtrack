@@ -274,6 +274,64 @@ class IngestionRunOut(BaseModel):
     status: str
     rows_upserted: int
     error: str | None
+    calls_ok: int | None = None
+    calls_failed: int | None = None
+    call_detail: dict[str, Any] | None = None
+
+
+class IngestHost(BaseModel):
+    host: str
+    ok: int
+    failed: int
+    statuses: dict[str, int]
+    errors: list[str]
+
+
+class IngestDay(BaseModel):
+    date: date
+    runs: int
+    ok_runs: int
+    error_runs: int
+    rows: int
+    calls_ok: int
+    calls_failed: int
+    sources_failing: list[str]
+
+
+class IngestCell(BaseModel):
+    date: date
+    source: str
+    status: str  # ok | partial | mixed | error | running
+    runs: int
+    ok_runs: int
+    error_runs: int
+    rows: int
+    calls_ok: int
+    calls_failed: int
+    tracked: bool  # False = runs recorded before call tracking existed
+    last_error: str | None
+    last_run_id: int | None
+    hosts: list[IngestHost]
+
+
+class IngestTotals(BaseModel):
+    runs: int
+    ok_runs: int
+    error_runs: int
+    calls_ok: int
+    calls_failed: int
+    call_success_rate: float | None
+
+
+class IngestDaily(BaseModel):
+    start: date
+    end: date
+    days_requested: int
+    sources: list[str]
+    totals: IngestTotals
+    days: list[IngestDay]
+    cells: list[IngestCell]
+    hosts: list[IngestHost]
 
 
 class IngestRequest(BaseModel):

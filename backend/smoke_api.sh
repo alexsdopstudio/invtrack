@@ -198,10 +198,24 @@ if [ "$code" = "200" ] && python3 -c "import zipfile; n=zipfile.ZipFile('/tmp/va
 check "swing run is idempotent" 200 POST /api/swing/run
 jqcheck "no duplicate ideas on rerun" "d['created'] == []"
 
+echo "--- ingestion log (demo history) ---"
+check "daily ingestion log" 200 GET "/api/ingest/daily?days=14"
+jqcheck "14 day rows, newest first" "len(d['days']) == 14 and d['days'][0]['date'] > d['days'][-1]['date']"
+jqcheck "calls tracked with a success rate" "d['totals']['calls_ok'] > 0 and 0 < d['totals']['call_success_rate'] < 1"
+jqcheck "dead House host shows failed 403s" "any(h['failed'] > 0 and '403' in h['statuses'] for h in d['hosts'] if h['host'].startswith('house-stock-watcher'))"
+jqcheck "a Yahoo miss shows as partial, not ok" "any(c['status'] == 'partial' and c['source'] == 'prices' for c in d['cells'])"
+jqcheck "the blocked Senate day is a failed congress cell" "any(c['status'] == 'error' and c['source'] == 'congress' and c['last_error'] for c in d['cells'])"
+check "bad window rejected" 422 GET "/api/ingest/daily?days=0"
+check "daily log for drill-down" 200 GET "/api/ingest/daily?days=14"
+DAY=$(python3 -c "import json; print(next(c['date'] for c in json.load(open('/tmp/last_body'))['cells'] if c['source']=='prices'))")
+check "runs filtered by day + source" 200 GET "/api/ingest/runs?day=$DAY&source=prices"
+jqcheck "only that source, with call detail" "len(d) >= 1 and all(r['source'] == 'prices' for r in d) and d[0]['call_detail'] is not None"
+
 echo "--- ingest ---"
 check "unknown source" 404 POST /api/ingest/nonsense
-check "ingest congress (network blocked here)" 200 POST /api/ingest/congress
-jqcheck "run recorded with error status, not a crash" "d[0]['status'] == 'error' and 'congressional sources' in (d[0]['error'] or '')"
+check "ingest congress (works with or without network)" 200 POST /api/ingest/congress
+jqcheck "run recorded: ok with network, error (not a crash) without" "d[0]['status'] == 'ok' or (d[0]['status'] == 'error' and 'congressional sources' in (d[0]['error'] or ''))"
+jqcheck "run carries its call log" "d[0]['calls_ok'] is not None and d[0]['call_detail'] is not None"
 check "ingest runs log" 200 GET /api/ingest/runs
 jqcheck "runs listed newest first" "len(d) >= 1 and d[0]['source'] == 'congress'"
 

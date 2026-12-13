@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import FactPrice
-from . import targets
+from . import calls, targets
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +93,12 @@ def _history_rows(history) -> list[dict[str, Any]]:
     return rows
 
 
+def _record_rows(ticker: str, rows: list) -> None:
+    # yfinance returns an empty frame (no exception) for unknown/delisted
+    # symbols or when Yahoo throttles — that is a failed call, not a success.
+    calls.record("yfinance", bool(rows), error=None if rows else "no bars returned", target=ticker)
+
+
 def ingest(db: Session) -> int:
     import yfinance as yf
 
@@ -114,14 +120,17 @@ def ingest(db: Session) -> int:
             yft = yf.Ticker(ticker)
             if has_depth(db, ticker, start):
                 recent = _history_rows(yft.history(period=RECENT_PERIOD, auto_adjust=True))
+                _record_rows(ticker, recent)
                 if not needs_rewrite(db, ticker, recent):
                     count += upsert_prices(db, ticker, recent)
                     continue
                 logger.info("prices: %s history re-adjusted by the provider, rewriting", ticker)
             full = _history_rows(yft.history(period=f"{years}y", auto_adjust=True))
+            _record_rows(ticker, full)
             count += replace_prices(db, ticker, full)
         except Exception as exc:  # noqa: BLE001 - per-ticker isolation
             logger.warning("prices failed for %s: %s", ticker, exc)
+            calls.record("yfinance", False, error=str(exc), target=ticker)
             errors.append(f"{ticker}: {exc}")
     if errors and len(errors) == len(tickers):
         raise RuntimeError("; ".join(errors[:5]))

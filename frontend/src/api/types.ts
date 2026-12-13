@@ -193,6 +193,64 @@ export interface IngestionRun {
   status: string;
   rows_upserted: number;
   error: string | null;
+  calls_ok: number | null;
+  calls_failed: number | null;
+  call_detail: Record<string, { ok: number; failed: number; statuses: Record<string, number>; errors: string[] }> | null;
+}
+
+export interface IngestHost {
+  host: string;
+  ok: number;
+  failed: number;
+  statuses: Record<string, number>;
+  errors: string[];
+}
+
+export interface IngestDay {
+  date: string;
+  runs: number;
+  ok_runs: number;
+  error_runs: number;
+  rows: number;
+  calls_ok: number;
+  calls_failed: number;
+  sources_failing: string[];
+}
+
+export type IngestCellStatus = "ok" | "partial" | "mixed" | "error" | "running";
+
+export interface IngestCell {
+  date: string;
+  source: string;
+  status: IngestCellStatus;
+  runs: number;
+  ok_runs: number;
+  error_runs: number;
+  rows: number;
+  calls_ok: number;
+  calls_failed: number;
+  tracked: boolean;
+  last_error: string | null;
+  last_run_id: number | null;
+  hosts: IngestHost[];
+}
+
+export interface IngestDaily {
+  start: string;
+  end: string;
+  days_requested: number;
+  sources: string[];
+  totals: {
+    runs: number;
+    ok_runs: number;
+    error_runs: number;
+    calls_ok: number;
+    calls_failed: number;
+    call_success_rate: number | null;
+  };
+  days: IngestDay[];
+  cells: IngestCell[];
+  hosts: IngestHost[];
 }
 
 export interface TrackRecordHorizon {

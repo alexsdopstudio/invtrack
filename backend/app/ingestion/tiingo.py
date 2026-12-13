@@ -8,13 +8,13 @@ import logging
 from datetime import date, datetime, timedelta
 from typing import Any
 
-import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_scoring_config, get_settings
 from ..models import FactPriceAlt
 from . import targets
+from .calls import CountingClient
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ def ingest(db: Session) -> int:
     start = (date.today() - timedelta(days=days)).isoformat()
     headers = {"Authorization": f"Token {get_settings().tiingo_api_key}"}
     count, errors = 0, []
-    with httpx.Client(timeout=30.0, headers=headers) as client:
+    with CountingClient(timeout=30.0, headers=headers) as client:
         for t in tickers:
             try:
                 resp = client.get(PRICES_URL.format(ticker=t.replace(".", "-")),

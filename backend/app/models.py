@@ -228,6 +228,12 @@ class IngestionRun(Base):
     status: Mapped[str] = mapped_column(String(16), default="running")  # running | ok | error
     rows_upserted: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text)
+    # Outbound data calls made during the run (ingestion.calls): totals plus a
+    # per-host breakdown {host: {ok, failed, statuses: {code: n}, errors: [...]}}.
+    # NULL on runs recorded before call tracking existed.
+    calls_ok: Mapped[int | None] = mapped_column(Integer)
+    calls_failed: Mapped[int | None] = mapped_column(Integer)
+    call_detail: Mapped[dict[str, Any] | None] = mapped_column(JsonCol)
 
 
 class SwingIdea(Base):
