@@ -164,3 +164,38 @@ Gli alert scattano quando lo score attraversa 60 o 40, senza margine di tolleran
 - ⚠️ **I riferimenti accademici** (sezione B2) sono da letteratura nota e li cito a memoria. Le conclusioni generali sono consolidate, i dettagli dei singoli studi vanno controllati se ti servono.
 - ⚠️ **NVDA:** nella serie dei prezzi ci sono movimenti giornalieri di −14% e +31% a novembre 2026. Non ho verificato se siano reali o un errore del fornitore. La pagina Data health dovrebbe segnalarli.
 - ❌ **Non verificabile oggi:** se lo score predice qualcosa. Non c'è storico (vedi D1).
+
+---
+
+## F. Validazione dello score (dopo l'audit)
+
+Comando: `python -m app.cli validate-score --years 4 --horizon 21` (modulo `app/validation.py`).
+- **Universo:** i 200 titoli di `data/universe_top200.txt`.
+- **Metodo:** ogni 21 sedute (47 date, senza sovrapposizioni) ogni fattore è calcolato **solo con i dati disponibili quel giorno** e confrontato con il rendimento dei 21 giorni successivi rispetto a SPY.
+- **Statistiche:** IC = correlazione di rango tra fattore e rendimento futuro; con |t| < 2 il risultato non si distingue dal caso.
+
+| Fattore | IC medio (t) | Q5 − Q1 al mese (t) | Lettura |
+|---|---|---|---|
+| Componente momentum dello score | −0,014 (−0,5) | +0,06% (0,06) | **Nessun potere predittivo** |
+| Momentum 12-1 (letteratura) | +0,017 (+0,5) | +0,47% (0,5) | Segno giusto, ma **non significativo** |
+| Prezzo vs media a 200 giorni | −0,006 (−0,2) | +0,06% (0,07) | Nessun potere predittivo |
+
+**Fasce dello score momentum**, rendimento medio a 1 mese contro SPY:
+- **≥60 ("bullish"):** +0,70%
+- **40–60:** +0,36%
+- **≤40 ("bearish"):** **+1,08%**
+
+L'etichetta "bullish" non ha selezionato titoli migliori; i "bearish" hanno fatto meglio. Sull'orizzonte a 63 sedute (16 date) il quadro è lo stesso: nessun fattore ha |t| > 1.
+
+**Come leggerlo, onestamente:**
+- **I quintili sono a U:** entrambi gli estremi battono SPY. Il rendimento non è corretto per il rischio, quindi i titoli più volatili (agli estremi di qualunque classifica di trend) salgono di più in un mercato rialzista. Questo è beta, non abilità di scelta.
+- **L'universo penalizza il momentum.** Sono le 200 più grandi *di oggi*: vi rientrano i titoli che erano crollati e poi si sono ripresi (bias di sopravvivenza), cioè proprio i "perdenti" che il momentum scarta. Serve la composizione storica dell'indice.
+- **Pochi dati:** 47 date sono poche per vedere un effetto reale ma piccolo (IC 0,03–0,05), che richiederebbe circa 60–100 date. Il test **non dimostra che il momentum sia inutile**: dimostra che **in questo universo e in questo periodo non c'è evidenza** che lo score aggiunga valore.
+- **Componenti non testabili:** insider, Congresso e fondamentali non hanno storico point-in-time (vedi `untestable` nell'output). Il loro peso nello score (85%) non è supportato da alcuna verifica.
+
+**Conseguenza pratica:** oggi nessuna parte dello score ha un'evidenza che giustifichi di comprare un titolo perché "ha 70". Il passo successivo è dare a questo test dati migliori:
+- fondamentali storici dagli XBRL della SEC;
+- uno storico insider più lungo (lo scan del mercato con backfill);
+- un universo senza survivorship bias;
+
+e misurare tutto con rendimenti corretti per il beta.

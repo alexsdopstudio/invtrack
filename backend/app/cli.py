@@ -12,6 +12,7 @@
     python -m app.cli export-data --dir ../data [--duckdb ../data/invtrack.duckdb]  # DB -> Parquet files
     python -m app.cli import-data --dir ../data [--replace]   # Parquet files -> DATABASE_URL
     python -m app.cli restore-data --dir ../data   # fresh local SQLite <- data/ (skips if it has rows)
+    python -m app.cli validate-score --years 4 --horizon 21   # does each score factor predict excess returns?
 """
 
 import argparse
@@ -47,6 +48,10 @@ def main() -> None:
     imp = sub.add_parser("import-data")
     imp.add_argument("--dir", default="../data")
     imp.add_argument("--replace", action="store_true", help="empty every table first")
+    val = sub.add_parser("validate-score")
+    val.add_argument("--years", type=int, default=4)
+    val.add_argument("--horizon", type=int, default=21, help="forward window in trading days")
+    val.add_argument("--tickers", nargs="*", help="explicit universe (default: UNIVERSE_FILE, else targets)")
     rst = sub.add_parser("restore-data")
     rst.add_argument("--dir", default="../data")
     args = parser.parse_args()
@@ -139,6 +144,24 @@ def main() -> None:
                   f"expectancy {o['avg_r']}R, max drawdown {o['max_drawdown_r']}R")
             for n in out["summary"]["notes"]:
                 print(" -", n)
+        elif args.command == "validate-score":
+            from datetime import date, timedelta
+
+            from .swing.backtest import universe
+            from .validation import validate
+
+            names, source = universe(db, args.tickers or None)
+            out = validate(db, names, date.today() - timedelta(days=365 * args.years), date.today(),
+                           args.horizon)
+            print(f"{out['universe_size']} tickers ({source}), {out['rebalance_dates']} dates, "
+                  f"{args.horizon}-session forward excess vs {out['benchmark']}")
+            for name, f in out["factors"].items():
+                print(f"  {name}: IC {f['mean_ic']} (t {f['ic_t']}), Q5-Q1 {f['q5_minus_q1']} "
+                      f"(t {f['spread_t']}), quintiles {f['quintile_excess']}")
+                for band, b in (f.get("bands") or {}).items():
+                    print(f"      {band}: n {b['n']}, mean excess {b['mean_excess']}")
+            for k, why in out["untestable"].items():
+                print(f"  {k}: not testable — {why}")
         elif args.command == "export-vault":
             from .vault import write_vault
 
