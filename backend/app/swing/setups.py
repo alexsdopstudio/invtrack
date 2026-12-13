@@ -53,6 +53,9 @@ class Context:
     filings: dict[str, list[FactFiling]] = field(default_factory=dict)
     contracts: dict[str, list[FactContract]] = field(default_factory=dict)
     contracts_ingested: bool = False
+    # Earliest record per source across the whole table: before it, "no
+    # trades" means "not ingested that far back", not "nothing happened".
+    since: dict[str, date] = field(default_factory=dict)
 
     @classmethod
     def load(cls, db: Session, tickers: list[str]) -> "Context":
@@ -78,6 +81,16 @@ class Context:
                             .order_by(FactFiling.filing_date)):
             ctx.filings.setdefault(f.ticker, []).append(f)
         ctx.contracts_ingested = db.scalar(select(FactContract.award_id).limit(1)) is not None
+        from sqlalchemy import func
+
+        for key, col in (("insider", FactInsiderTrade.transaction_date),
+                         ("congress", func.coalesce(FactCongressTrade.disclosure_date,
+                                                    FactCongressTrade.transaction_date)),
+                         ("filings", FactFiling.filing_date),
+                         ("contracts", FactContract.start_date)):
+            first = db.scalar(select(func.min(col)))
+            if first is not None:
+                ctx.since[key] = first
         for c in db.scalars(select(FactContract).where(FactContract.ticker.in_(ts))):
             ctx.contracts.setdefault(c.ticker, []).append(c)
         return ctx
@@ -169,7 +182,15 @@ def _thresholds(cfg: dict[str, Any] | None) -> dict[str, Any]:
     return {**defaults, **(((cfg or {}).get("swing") or {}).get("signal_thresholds") or {})}
 
 
+def _before_history(ctx: Context, key: str, as_of: date) -> bool:
+    first = ctx.since.get(key)
+    return first is not None and as_of < first
+
+
 def _insider(ticker: str, ctx: Context, as_of: date, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    if _before_history(ctx, "insider", as_of):
+        return _sig("insider", None, "Insider data not ingested this far back",
+                    f"Earliest Form 4 on record: {ctx.since['insider']}.", "SEC EDGAR Form 4", None)
     since = as_of - timedelta(days=LOOKBACK_DAYS)
     trades = [t for t in ctx.insider.get(ticker, [])
               if since <= t.transaction_date and public_by(t) <= as_of]
@@ -199,6 +220,10 @@ def _insider(ticker: str, ctx: Context, as_of: date, cfg: dict[str, Any] | None 
 
 
 def _congress(ticker: str, ctx: Context, as_of: date, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    if _before_history(ctx, "congress", as_of):
+        return _sig("congress", None, "Congress data not ingested this far back",
+                    f"Earliest disclosure on record: {ctx.since['congress']}.",
+                    "Congressional disclosures (STOCK Act, lagging)", None)
     since = as_of - timedelta(days=LOOKBACK_DAYS)
     net = 0.0
     members: set[str] = set()
@@ -255,6 +280,9 @@ def _catalyst(ticker: str, ctx: Context, book: BarBook, cfg: dict[str, Any],
     c = cfg["swing"]["catalysts"]
     all_filings = [f for f in ctx.filings.get(ticker, []) if f.filing_date <= as_of]
     src = "SEC EDGAR 8-K"
+    if _before_history(ctx, "filings", as_of):
+        return _sig("catalyst", None, "Filings not ingested this far back",
+                    f"Earliest filing on record: {ctx.since['filings']}.", src, None)
     if not ctx.filings.get(ticker):
         return _sig("catalyst", None, "No SEC filings ingested",
                     "Run `ingest filings` to load the 8-K catalyst calendar.", src, None)
@@ -301,6 +329,9 @@ def _contracts(ticker: str, ctx: Context, cfg: dict[str, Any], as_of: date) -> d
     if not ctx.contracts_ingested:
         return _sig("contracts", None, "Federal contracts not ingested",
                     "Run `ingest contracts` (USAspending.gov, keyless).", src, None)
+    if _before_history(ctx, "contracts", as_of):
+        return _sig("contracts", None, "Contracts not ingested this far back",
+                    f"Earliest award on record: {ctx.since['contracts']}.", src, None)
     since = as_of - timedelta(days=c.get("lookback_days", 90))
     awards = [a for a in ctx.contracts.get(ticker, [])
               if a.start_date and since <= a.start_date <= as_of and (a.amount or 0) > 0]

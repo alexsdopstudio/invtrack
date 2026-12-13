@@ -323,3 +323,36 @@ def test_token_insider_buy_and_small_congress_trade_do_not_vote():
     assert _congress("T", ctx, as_of, cfg())["direction"] == 0
     ctx.insider["T"][0].value = 60000.0
     assert _insider("T", ctx, as_of, cfg())["direction"] == 1
+
+
+def test_backtest_runs_in_memory_and_persists_summary(db):
+    from app.models import BacktestRun
+    from app.swing import backtest
+
+    seed_market(db, 0.001)
+    seed_stock(db)
+    c = cfg(min_net_support=1, max_holding_days=5)
+    out = backtest.run(db, END - timedelta(days=60), END, ["AAA"], cfg=c)
+    s = out["summary"]
+    assert out["universe_source"] == "explicit" and out["sessions"] > 30
+    assert s["overall"]["n"] >= 1 and s["overall"]["max_drawdown_r"] <= 0
+    assert s["by_year"] and s["equity_curve"]
+    assert "sector" in next(iter(s["coverage"].values()))
+    assert db.query(SwingIdea).count() == 0  # live ideas untouched
+    assert db.get(BacktestRun, out["id"]).summary["overall"]["n"] == s["overall"]["n"]
+    assert any("Less than two years" in n for n in s["notes"])
+
+
+def test_max_drawdown():
+    from app.swing.backtest import max_drawdown
+
+    assert max_drawdown([1, -1, -1, 2, -3, 1]) == -3
+
+
+def test_before_ingested_history_is_missing_not_neutral():
+    from app.swing.setups import Context, _insider
+
+    ctx = Context()
+    ctx.since["insider"] = date(2026, 6, 1)
+    assert _insider("T", ctx, date(2025, 1, 2), cfg())["direction"] is None
+    assert _insider("T", ctx, date(2026, 7, 1), cfg())["direction"] == 0

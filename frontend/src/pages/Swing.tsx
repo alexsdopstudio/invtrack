@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import FilingItems from "../components/FilingItems";
 import type {
+  BacktestRun,
   Direction,
   Regime,
   SectorRow,
@@ -514,6 +515,156 @@ function ReviewSection({ review, closed }: { review: SwingReview; closed: SwingI
   );
 }
 
+const UNIVERSE_LABEL: Record<BacktestRun["universe_source"], string> = {
+  universe_file: "fixed universe file",
+  targets: "watchlist + discovery (selection bias)",
+  explicit: "explicit list",
+};
+
+function EquityCurve({ points }: { points: { date: string; equity_r: number }[] }) {
+  if (points.length < 2) return null;
+  const w = 600, h = 120, pad = 4;
+  const ys = points.map((p) => p.equity_r);
+  const lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
+  const span = hi - lo || 1;
+  const x = (i: number) => pad + (i / (points.length - 1)) * (w - 2 * pad);
+  const y = (v: number) => h - pad - ((v - lo) / span) * (h - 2 * pad);
+  const d = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.equity_r).toFixed(1)}`).join(" ");
+  const last = ys[ys.length - 1];
+  return (
+    <figure className="mb-3">
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="h-28 w-full" role="img" aria-label={`Cumulative R, ending at ${rMult(last)}`}>
+        <line x1={pad} x2={w - pad} y1={y(0)} y2={y(0)} stroke="var(--hairline)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+        <path d={d} fill="none" stroke={last >= 0 ? "var(--div-pos)" : "var(--div-neg)"} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+      </svg>
+      <figcaption className="text-xs text-muted">
+        Cumulative R by exit date, {points[0].date} → {points[points.length - 1].date} (dashed line = 0R).
+      </figcaption>
+    </figure>
+  );
+}
+
+function BacktestSection() {
+  const qc = useQueryClient();
+  const [years, setYears] = useState(5);
+  const { data: bt } = useQuery({ queryKey: ["backtest"], queryFn: api.latestBacktest });
+  const run = useMutation({
+    mutationFn: () => api.runBacktest(years),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["backtest"] }),
+  });
+  const s = bt?.summary;
+  const o = s?.overall;
+  const years_ = s ? Object.keys(s.coverage) : [];
+  const cats = s ? Object.keys(s.by_category) : [];
+  return (
+    <Section
+      title="6 · Backtest: the same rules on past sessions"
+      hint="Replays the rules day by day, point-in-time, with next-open fills and costs — in memory, never mixed with live ideas. It answers 'would these rules have made money?' with years of evidence instead of waiting for live trades. Past results of mechanical rules are not a forecast."
+    >
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <label className="text-ink-2">
+          Years{" "}
+          <select
+            value={years}
+            onChange={(e) => setYears(Number(e.target.value))}
+            className="rounded border border-hairline bg-surface px-1 py-0.5"
+          >
+            {[1, 2, 3, 5, 10].map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          onClick={() => run.mutate()}
+          disabled={run.isPending}
+          className="rounded border border-hairline px-3 py-1 hover:bg-hairline disabled:opacity-50"
+        >
+          {run.isPending ? "Running… (can take a minute)" : "Run backtest"}
+        </button>
+        {run.isError && <span className="text-xs" style={{ color: "var(--div-neg)" }}>⛔ {String(run.error)}</span>}
+      </div>
+      {!bt || !s || !o ? (
+        <p className="text-sm text-ink-2">
+          No backtest yet. Ingest prices first (5 years by default), ideally with UNIVERSE_FILE set to a fixed list
+          such as the S&P 500, then run it here or with <code className="text-xs">python -m app.cli backtest</code>.
+        </p>
+      ) : (
+        <>
+          <p className="mb-2 text-xs text-muted">
+            Run #{bt.id}: {bt.start} → {bt.end} · {s.sessions} sessions · {bt.universe_size} tickers (
+            {UNIVERSE_LABEL[bt.universe_source]})
+          </p>
+          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-6">
+            <Level label="Trades" value={String(o.n)} sub={s.skipped ? `+${s.skipped} not filled` : undefined} />
+            <Level label="Win rate" value={pct(o.hit_rate, false)} />
+            <Level label="Expectancy" value={rMult(o.avg_r)} color={signColor(o.avg_r)} />
+            <Level label="Total" value={rMult(o.total_r)} color={signColor(o.total_r)} />
+            <Level label="Avg win / loss" value={`${rMult(o.avg_win_r)} / ${rMult(o.avg_loss_r)}`} />
+            <Level label="Max drawdown" value={rMult(o.max_drawdown_r)} color="var(--div-neg)" />
+          </div>
+          <EquityCurve points={s.equity_curve} />
+          <div className="grid gap-4 md:grid-cols-3">
+            <div>
+              <h3 className="mb-1 text-xs font-semibold text-ink-2">By year (consistency)</h3>
+              <StatsTable groups={Object.entries(s.by_year)} />
+            </div>
+            <div>
+              <h3 className="mb-1 text-xs font-semibold text-ink-2">By regime at entry</h3>
+              <StatsTable groups={Object.entries(s.by_regime)} />
+            </div>
+            <div>
+              <h3 className="mb-1 text-xs font-semibold text-ink-2">By side</h3>
+              <StatsTable groups={Object.entries(s.by_side)} />
+            </div>
+          </div>
+          <h3 className="mt-4 mb-1 text-xs font-semibold text-ink-2">
+            Does each category help? Average R when it supported the trade vs when it didn't
+          </h3>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-hairline text-left text-xs text-muted">
+                <th className="py-1.5 pr-4 font-medium">Category</th>
+                <th className="py-1.5 pr-4 font-medium">Supported (n · avg)</th>
+                <th className="py-1.5 pr-4 font-medium">Not supported (n · avg)</th>
+                <th className="py-1.5 font-medium">Data coverage by year</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cats.map((c) => (
+                <tr key={c} className="border-b border-hairline last:border-0">
+                  <td className="py-1.5 pr-4">{c}</td>
+                  <td className="py-1.5 pr-4 tnum">
+                    {s.by_category[c].supported.n} ·{" "}
+                    <span style={{ color: signColor(s.by_category[c].supported.avg_r) }}>
+                      {rMult(s.by_category[c].supported.avg_r)}
+                    </span>
+                  </td>
+                  <td className="py-1.5 pr-4 tnum">
+                    {s.by_category[c].not_supported.n} ·{" "}
+                    <span style={{ color: signColor(s.by_category[c].not_supported.avg_r) }}>
+                      {rMult(s.by_category[c].not_supported.avg_r)}
+                    </span>
+                  </td>
+                  <td className="py-1.5 text-xs text-ink-2 tnum">
+                    {years_.map((y) => `${y}: ${pct(s.coverage[y][c], false)}`).join(" · ")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ul className="mt-3 list-disc pl-5 text-xs text-ink-2">
+            {s.notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Section>
+  );
+}
+
 function BriefArchive() {
   const { data: rows } = useQuery({ queryKey: ["swing-briefs"], queryFn: api.archivedBriefs });
   const [selected, setSelected] = useState<string | null>(null);
@@ -695,6 +846,7 @@ export default function SwingPage() {
 
       {review && <ReviewSection review={review} closed={closed ?? []} />}
 
+      <BacktestSection />
       <BriefArchive />
     </div>
   );

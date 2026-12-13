@@ -110,7 +110,9 @@ def test_earnings_reaction_votes_its_direction(db):
 def test_future_filings_are_invisible(db):
     s = _setup(db, [_filing("a-3", -2, "4.02")])  # filed after END
     cat = {x["category"]: x for x in s["signals"]}["catalyst"]
-    assert cat["direction"] == 0
+    # the red flag is not seen; with no filing known yet the category is
+    # missing (not ingested that far back), never a vote
+    assert cat["direction"] is None
 
 
 def test_risk_flag_from_8k(db):

@@ -4,6 +4,7 @@ import type {
   ArchivedBrief,
   ArchivedBriefRow,
   CongressTrade,
+  BacktestRun,
   Contract,
   Fund,
   TickerFund,
@@ -88,6 +89,8 @@ export const api = {
   swingIdeas: (status: "all" | "open" | "closed" = "all") =>
     request<SwingIdea[]>(`/api/swing/ideas?status=${status}`),
   swingReview: () => request<SwingReview>("/api/swing/review"),
+  latestBacktest: () => request<BacktestRun | null>("/api/swing/backtests/latest"),
+  runBacktest: (years: number) => request<BacktestRun>(`/api/swing/backtest?years=${years}`, { method: "POST" }),
   swingRun: () => request<{ as_of: string; regime: string; created: number[]; closed: number[] }>(
     "/api/swing/run", { method: "POST" }),
 };

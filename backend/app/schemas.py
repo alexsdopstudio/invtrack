@@ -575,3 +575,19 @@ class TickerFundOut(FundPosition):
     fund_name: str
     period: date
     filing_date: date
+
+
+class BacktestRunRow(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: datetime
+    start: date
+    end: date
+    universe_source: str
+    universe_size: int
+
+
+class BacktestRunOut(BacktestRunRow):
+    params: dict[str, Any]
+    summary: dict[str, Any]

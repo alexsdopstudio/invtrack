@@ -441,4 +441,11 @@ def seed_demo(db: Session) -> dict[str, int]:
     from .models import SwingIdea
 
     counts["swing_ideas"] = db.query(SwingIdea).count()
+
+    # A stored backtest over the demo's year of bars (in memory, separate
+    # from the live ideas above) so the Backtest panel renders offline.
+    from .swing import backtest
+
+    bt = backtest.run(db, date.today() - timedelta(days=330), date.today())
+    counts["backtest_trades"] = bt["summary"]["overall"]["n"]
     return counts

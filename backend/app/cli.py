@@ -8,6 +8,7 @@
     python -m app.cli swing            # grade open swing ideas + generate today's, print the brief
     python -m app.cli swing-replay --days 180   # point-in-time replay of past sessions
     python -m app.cli export-vault --dir ../vault   # Obsidian vault: briefs, ideas, ticker hubs
+    python -m app.cli backtest --years 5        # swing rules replayed in memory; saved to backtest_run
 """
 
 import argparse
@@ -32,6 +33,9 @@ def main() -> None:
     sub.add_parser("swing")
     replay = sub.add_parser("swing-replay")
     replay.add_argument("--days", type=int, default=180)
+    bt = sub.add_parser("backtest")
+    bt.add_argument("--years", type=int, default=5)
+    bt.add_argument("--tickers", nargs="*", help="explicit universe (default: UNIVERSE_FILE, else targets)")
     vault = sub.add_parser("export-vault")
     vault.add_argument("--dir", default="../vault")
     args = parser.parse_args()
@@ -84,6 +88,17 @@ def main() -> None:
 
             n = swing.replay(db, date.today() - timedelta(days=args.days), date.today())
             print(f"replayed {n} sessions")
+        elif args.command == "backtest":
+            from .swing import backtest
+
+            start, end = backtest.default_window(args.years)
+            out = backtest.run(db, start, end, args.tickers or None)
+            o = out["summary"]["overall"]
+            print(f"backtest #{out['id']}: {out['sessions']} sessions, {out['universe_size']} tickers "
+                  f"({out['universe_source']}) -> {o['n']} trades, win {o['hit_rate']}, "
+                  f"expectancy {o['avg_r']}R, max drawdown {o['max_drawdown_r']}R")
+            for n in out["summary"]["notes"]:
+                print(" -", n)
         elif args.command == "export-vault":
             from .vault import write_vault
 

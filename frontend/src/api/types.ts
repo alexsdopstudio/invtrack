@@ -522,3 +522,29 @@ export interface TickerFund extends FundPosition {
   period: string;
   filing_date: string;
 }
+
+export interface BacktestSummary {
+  overall: SwingStats & { avg_win_r: number | null; avg_loss_r: number | null; max_drawdown_r: number };
+  skipped: number;
+  still_open: number;
+  sessions: number;
+  by_year: Record<string, SwingStats>;
+  by_side: Record<string, SwingStats>;
+  by_regime: Record<string, SwingStats>;
+  by_exit: Record<string, SwingStats>;
+  by_category: Record<string, { supported: SwingStats; not_supported: SwingStats }>;
+  coverage: Record<string, Record<string, number | null>>;
+  equity_curve: { date: string; equity_r: number }[];
+  notes: string[];
+}
+
+export interface BacktestRun {
+  id: number;
+  created_at: string;
+  start: string;
+  end: string;
+  universe_source: "universe_file" | "targets" | "explicit";
+  universe_size: number;
+  params: Record<string, unknown>;
+  summary: BacktestSummary;
+}

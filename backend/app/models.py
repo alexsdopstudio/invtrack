@@ -384,3 +384,20 @@ class FactFundHolding(Base):
     put_call: Mapped[str] = mapped_column(String(8), default="")  # "" | PUT | CALL
     source: Mapped[str] = mapped_column(String(32), default="sec_edgar_13f")
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BacktestRun(Base):
+    """A point-in-time simulation of the swing rules over past sessions. Kept
+    apart from live ideas (nothing is written to swing_idea), so a backtest
+    never pollutes the real track record."""
+
+    __tablename__ = "backtest_run"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    start: Mapped[date] = mapped_column(Date)
+    end: Mapped[date] = mapped_column(Date)
+    universe_source: Mapped[str] = mapped_column(String(32))  # universe_file | targets | explicit
+    universe_size: Mapped[int] = mapped_column(Integer)
+    params: Mapped[dict[str, Any]] = mapped_column(JsonCol)  # the swing rules used
+    summary: Mapped[dict[str, Any]] = mapped_column(JsonCol)

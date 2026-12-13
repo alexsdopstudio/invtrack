@@ -12,6 +12,11 @@ weights:
 # leaderboard). Its prices are ingested alongside watchlist tickers.
 benchmark_ticker: SPY
 
+prices:
+  # Years of daily history kept per ticker. 5 gives the swing backtest real
+  # depth (the 200-day average alone eats the first ~10 months).
+  history_years: 5
+
 track_record:
   # "Does the score work?" — historical scores joined with what the price did
   # afterwards, vs the benchmark. Purely descriptive, never a forecast.

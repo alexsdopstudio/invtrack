@@ -70,7 +70,7 @@ Scansione completa (inclusi ~30 minuti di insider market-wide) il sabato e la do
 ### A. Il 30% dello score si basa su una fonte che oggi non funziona
 Senato in 403 e House senza fonte: dal vivo il componente Congresso è quasi sempre "mancante" e il peso viene ridistribuito. Lo score reale è oggi **fondamentali + insider + momentum**. Va detto chiaramente nella UI, oppure va trovata una fonte (es. Quiver/Capitol Trades hanno dataset pubblici; da valutare termini e accesso).
 
-### B. Nessuna prova storica: si aspettano 90 giorni per sapere se funziona
+### ✅ B. Nessuna prova storica: si aspettano 90 giorni per sapere se funziona
 Lo strumento più utile c'è già e non è usato: `cli swing-replay` ripercorre le regole swing giorno per giorno sui dati reali. Due limiti lo rendono debole:
 1. **Storico prezzi di 1 anno.** Con la media a 200 giorni servono 10 mesi solo per partire. Con 5 anni di storico (yfinance lo dà gratis) il replay diventa un vero backtest.
 2. **Universo di oggi.** Il replay usa i ticker che segui adesso, quindi i vincitori di oggi (bias di sopravvivenza). Un universo fisso (es. S&P 500 tramite `UNIVERSE_FILE`) riduce il problema.
@@ -83,6 +83,14 @@ Con 1 e 2 risolti e il punto P0-1 corretto, avresti in un giorno un'evidenza su 
 ### D. Mancano costi e realismo nel sizing
 Niente commissioni, slippage o costo di prestito per gli short, niente limite all'esposizione totale (10 idee aperte = 10% del conto a rischio contemporaneamente, spesso nello stesso settore).
 **Proposta:** rischio massimo aperto totale e per settore in `scoring.yaml`; le idee oltre il limite diventano "portfolio_full".
+
+## Trovato durante le correzioni
+
+### ✅ E. Prezzi aggiustati mescolati dopo uno split o un dividendo
+`ingestion/prices.py` saltava le date già salvate. yfinance però riscrive all'indietro i prezzi aggiustati, quindi dopo uno split lo storico diventava misto (vecchia scala + nuova scala). Risultato: falso "salto da split" e titolo bloccato dallo swing. Ora le chiusure recenti vengono confrontate con quelle salvate e, se non coincidono, lo storico viene riscritto per intero.
+
+### ✅ F. "Nessun dato" scambiato per "segnale neutro" nel passato
+Prima del primo record di una fonte, insider, Congresso, 8-K e contratti votavano "neutro" invece di risultare mancanti.
 
 ## Ordine consigliato
 

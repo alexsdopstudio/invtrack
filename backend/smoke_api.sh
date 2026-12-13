@@ -151,6 +151,12 @@ jqcheck "Tiingo cross-check ran on demo series" "d['cross_check']['tickers_check
 jqcheck "AAPL disagreement flagged as warning" "any(t['ticker']=='AAPL' and any(i['id']=='source_disagreement' and i['severity']=='warning' for i in t['issues']) for t in d['tickers'])"
 jqcheck "agreeing series not flagged" "not any(i['id']=='source_disagreement' for t in d['tickers'] if t['ticker'] in ('MSFT','NVDA') for i in t['issues'])"
 
+echo "--- swing backtest ---"
+check "latest backtest" 200 GET /api/swing/backtests/latest
+jqcheck "backtest stored with trades, drawdown, coverage and caveats" "d['summary']['overall']['n'] >= 5 and d['summary']['overall']['max_drawdown_r'] <= 0 and d['summary']['coverage'] and len(d['summary']['notes']) >= 2"
+jqcheck "backtest kept apart from live ideas" "d['universe_size'] >= 1 and d['params']['costs']['slippage_pct'] > 0"
+check "backtest list" 200 GET /api/swing/backtests
+
 echo "--- 13F fund holdings ---"
 check "funds" 200 GET /api/funds
 jqcheck "two demo funds with quarter-over-quarter changes" "len(d) == 2 and all(f['prev_period'] for f in d)"
