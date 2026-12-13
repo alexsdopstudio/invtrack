@@ -202,3 +202,16 @@ swing:
     Real Estate: XLRE
     Communication Services: XLC
   sector_leading_share: 0.34   # top third of the RS ranking = leading
+
+funds:
+  # 13F-HR filings of the funds you want to follow (CIK -> display name).
+  # 13Fs report quarter-end long positions ~45 days after the quarter: slow,
+  # lagging context about conviction, never a timing signal. Edit freely.
+  tracked:
+    "0001067983": Berkshire Hathaway
+    "0001336528": Pershing Square
+    "0001649339": Scion Asset Management
+    "0001167483": Tiger Global Management
+    "0001536411": Duquesne Family Office
+  quarters: 2                 # latest N 13F-HR filings per fund (2 = quarter-over-quarter)
+  change_threshold: 0.10      # share-count change that counts as added/reduced

@@ -337,6 +337,41 @@ def seed_demo(db: Session) -> dict[str, int]:
               "CLOUD SERVICES (demo)"),
     ])
 
+    # 13F holdings for two demo funds over the last two quarter ends, so the
+    # Funds page shows new / added / reduced / exited positions offline.
+    from .ingestion.funds import name_index, upsert_holdings
+
+    today = date.today()
+    q_end = date(today.year, 3 * ((today.month - 1) // 3) + 1, 1) - timedelta(days=1)
+    if (today - q_end).days < 46:  # latest quarter not public yet -> step back
+        q_end = date(q_end.year, 3 * ((q_end.month - 1) // 3) + 1, 1) - timedelta(days=1)
+    q_prev = date(q_end.year, 3 * ((q_end.month - 1) // 3) + 1, 1) - timedelta(days=1)
+    idx = name_index(db)
+
+    def pos(cusip, issuer, shares, price):
+        return {"cusip": cusip, "issuer": issuer, "title_class": "COM", "value": shares * price,
+                "shares": shares, "put_call": ""}
+
+    funds_rows = 0
+    for cik, fname, books in [
+        ("0009990001", "Demo Value Partners (demo)", [
+            [pos("037833100", "APPLE INC", 9.0e6, 220), pos("594918104", "MICROSOFT CORP", 2.0e6, 430),
+             pos("91324P102", "UNITEDHEALTH GROUP INC", 1.5e6, 520)],
+            [pos("037833100", "APPLE INC", 7.0e6, 230), pos("594918104", "MICROSOFT CORP", 2.05e6, 450),
+             pos("67066G104", "NVIDIA CORPORATION", 1.2e6, 140)],
+        ]),
+        ("0009990002", "Demo Growth Capital (demo)", [
+            [pos("69608A108", "PALANTIR TECHNOLOGIES INC", 4.0e6, 70), pos("67066G104", "NVIDIA CORPORATION", 3.0e6, 125)],
+            [pos("69608A108", "PALANTIR TECHNOLOGIES INC", 6.5e6, 85), pos("67066G104", "NVIDIA CORPORATION", 3.1e6, 140),
+             pos("22788C105", "CROWDSTRIKE HOLDINGS INC", 4.0e5, 360)],
+        ]),
+    ]:
+        for i, (period, book) in enumerate(zip([q_prev, q_end], books)):
+            filing = {"accession_no": f"DEMO13F-{cik[-1]}-{i}", "period": period,
+                      "filing_date": period + timedelta(days=44)}
+            funds_rows += upsert_holdings(db, cik, fname, filing, book, idx)
+    counts["fund_holdings"] = funds_rows
+
     counts["scores"] = len(engine.compute_and_store(db))
 
     # Backdated score history (past ~5 months) so the "why did my score

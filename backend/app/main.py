@@ -10,6 +10,7 @@ from .routers import (
     alerts,
     analysis,
     datahealth,
+    funds,
     ideas,
     ingest,
     scores,
@@ -55,6 +56,7 @@ app.include_router(scores.router)
 app.include_router(trackrecord.router)
 app.include_router(swing.router)
 app.include_router(datahealth.router)
+app.include_router(funds.router)
 app.include_router(ingest.router)
 
 

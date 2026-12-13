@@ -226,6 +226,11 @@ run as part of `ingest all`. So does `ingest contracts`: federal contract
 awards from USAspending.gov (keyless), matched by company name — new awards
 worth ≥0.5% of market cap add a bullish **contracts** vote.
 
+`ingest funds` reads the latest 13F-HR filings of the managers listed under
+`funds.tracked` in `scoring.yaml` (SEC EDGAR, keyless) and shows what each one
+added, reduced, opened or exited on the **Funds** page and on every ticker page.
+13Fs are filed up to 45 days after quarter end, so this is context, not a vote.
+
 Every refused setup shows why (no trend, weak support, blocked by regime,
 earnings blackout, illiquid...). All rules live under `swing:` in
 `backend/scoring.yaml` — set `account_size` to your own. The pipeline runs after

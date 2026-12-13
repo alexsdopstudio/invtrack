@@ -6,6 +6,7 @@ import FundamentalsPanel from "../components/FundamentalsPanel";
 import PriceChart from "../components/PriceChart";
 import ReturnsCalculator from "../components/ReturnsCalculator";
 import ContractsPanel from "../components/ContractsPanel";
+import FundsPanel from "../components/FundsPanel";
 import FilingsPanel from "../components/FilingsPanel";
 import RiskFlags from "../components/RiskFlags";
 import ScoreBadge from "../components/ScoreBadge";
@@ -122,6 +123,9 @@ export default function TickerDetailPage() {
       </Section>
       <Section title="Federal contracts (USAspending.gov, matched by company name)">
         <ContractsPanel ticker={detail.ticker} />
+      </Section>
+      <Section title="Fund holdings (tracked managers' 13F — quarter-end, filed up to 45 days later)">
+        <FundsPanel ticker={detail.ticker} />
       </Section>
       <Section title="Congressional trades (STOCK Act disclosures — lagged up to 45 days)">
         <CongressTradesTable trades={congress ?? []} />

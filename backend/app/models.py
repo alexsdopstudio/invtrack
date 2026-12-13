@@ -322,3 +322,30 @@ class FactContract(Base):
     raw: Mapped[dict[str, Any] | None] = mapped_column(JsonCol)
     source: Mapped[str] = mapped_column(String(32), default="usaspending")
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FactFundHolding(Base):
+    """One position from a tracked fund's 13F-HR information table,
+    aggregated per (filing, CUSIP, put/call). Ticker is mapped from the
+    issuer name when it matches a known company; otherwise left empty."""
+
+    __tablename__ = "fact_fund_holding"
+    __table_args__ = (
+        UniqueConstraint("accession_no", "cusip", "put_call", name="uq_fund_holding_acc_cusip_pc"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fund_cik: Mapped[str] = mapped_column(String(10), index=True)
+    fund_name: Mapped[str] = mapped_column(String(128))
+    accession_no: Mapped[str] = mapped_column(String(32), index=True)
+    period: Mapped[date] = mapped_column(Date, index=True)  # quarter end the report covers
+    filing_date: Mapped[date] = mapped_column(Date)  # when it became public (~45 days later)
+    cusip: Mapped[str] = mapped_column(String(12))
+    issuer: Mapped[str] = mapped_column(String(255))
+    title_class: Mapped[str | None] = mapped_column(String(128))
+    ticker: Mapped[str | None] = mapped_column(String(12), index=True)
+    value: Mapped[float | None] = mapped_column(Float)  # USD
+    shares: Mapped[float | None] = mapped_column(Float)
+    put_call: Mapped[str] = mapped_column(String(8), default="")  # "" | PUT | CALL
+    source: Mapped[str] = mapped_column(String(32), default="sec_edgar_13f")
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

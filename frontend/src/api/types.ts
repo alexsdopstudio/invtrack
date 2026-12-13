@@ -484,3 +484,35 @@ export interface Contract {
   description: string | null;
   url: string | null;
 }
+
+export type FundChange = "new" | "added" | "reduced" | "held" | "exited";
+
+export interface FundPosition {
+  cusip: string;
+  issuer: string;
+  ticker: string | null;
+  value: number | null;
+  shares: number | null;
+  prev_shares: number | null;
+  weight: number;
+  change: FundChange;
+}
+
+export interface Fund {
+  fund_cik: string;
+  fund_name: string;
+  period: string;
+  prev_period: string | null;
+  filing_date: string;
+  total_value: number;
+  positions: FundPosition[];
+  options: { issuer: string; ticker: string | null; put_call: string; value: number | null }[];
+  source: string;
+}
+
+export interface TickerFund extends FundPosition {
+  fund_cik: string;
+  fund_name: string;
+  period: string;
+  filing_date: string;
+}

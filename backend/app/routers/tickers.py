@@ -21,6 +21,7 @@ from ..risk import risk_flags
 from ..schemas import (
     CongressTradeOut,
     ContractOut,
+    TickerFundOut,
     FilingOut,
     FundamentalsOut,
     InsiderTradeOut,
@@ -130,6 +131,16 @@ def filings(ticker: str, limit: int = 50, db: Session = Depends(get_db)):
          "report_date": f.report_date, "url": f.url, "items": describe_items(f.items)}
         for f in rows
     ]
+
+
+@router.get("/{ticker}/funds", response_model=list[TickerFundOut])
+def ticker_funds(ticker: str, db: Session = Depends(get_db)):
+    """Tracked funds holding (or that just exited) this ticker, from their
+    latest public 13F-HR."""
+    from ..funds import ticker_funds as _tf
+
+    dim = _get_ticker(db, ticker)
+    return _tf(db, dim.ticker)
 
 
 @router.get("/{ticker}/contracts", response_model=list[ContractOut])

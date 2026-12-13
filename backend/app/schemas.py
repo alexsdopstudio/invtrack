@@ -526,3 +526,40 @@ class ContractOut(BaseModel):
     sub_agency: str | None
     description: str | None
     url: str | None = None
+
+
+class FundPosition(BaseModel):
+    cusip: str
+    issuer: str
+    ticker: str | None
+    value: float | None
+    shares: float | None
+    prev_shares: float | None
+    weight: float
+    change: str  # new | added | reduced | held | exited
+
+
+class FundOption(BaseModel):
+    issuer: str
+    ticker: str | None
+    put_call: str
+    value: float | None
+
+
+class FundOut(BaseModel):
+    fund_cik: str
+    fund_name: str
+    period: date
+    prev_period: date | None
+    filing_date: date
+    total_value: float
+    positions: list[FundPosition]
+    options: list[FundOption]
+    source: str
+
+
+class TickerFundOut(FundPosition):
+    fund_cik: str
+    fund_name: str
+    period: date
+    filing_date: date

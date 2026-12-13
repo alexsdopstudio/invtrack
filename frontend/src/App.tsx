@@ -6,6 +6,7 @@ import Dashboard from "./pages/Dashboard";
 import ScreenerPage from "./pages/Screener";
 import TickerDetailPage from "./pages/TickerDetail";
 import DataHealthPage from "./pages/DataHealth";
+import FundsPage from "./pages/Funds";
 import SwingPage from "./pages/Swing";
 import TrackRecordPage from "./pages/TrackRecord";
 
@@ -50,6 +51,9 @@ export default function App() {
             <NavLink to="/screener" className={navClass}>
               Screener
             </NavLink>
+            <NavLink to="/funds" className={navClass}>
+              Funds
+            </NavLink>
             <NavLink to="/track-record" className={navClass}>
               Track record
             </NavLink>
@@ -68,6 +72,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/swing" element={<SwingPage />} />
           <Route path="/screener" element={<ScreenerPage />} />
+          <Route path="/funds" element={<FundsPage />} />
           <Route path="/data-health" element={<DataHealthPage />} />
           <Route path="/track-record" element={<TrackRecordPage />} />
           <Route path="/ticker/:ticker" element={<TickerDetailPage />} />

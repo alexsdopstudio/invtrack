@@ -144,6 +144,14 @@ echo "--- federal contracts ---"
 check "ticker contracts" 200 GET /api/tickers/PLTR/contracts
 jqcheck "contracts newest first with agency" "len(d) == 2 and d[0]['agency'] == 'Department of Defense' and d[0]['amount'] == 41000000.0"
 
+echo "--- 13F fund holdings ---"
+check "funds" 200 GET /api/funds
+jqcheck "two demo funds with quarter-over-quarter changes" "len(d) == 2 and all(f['prev_period'] for f in d)"
+jqcheck "every change kind present" "{p['change'] for f in d for p in f['positions']} >= {'new','added','reduced','held','exited'}"
+jqcheck "issuers mapped to tickers" "any(p['ticker']=='PLTR' for f in d for p in f['positions'])"
+check "ticker funds" 200 GET /api/tickers/PLTR/funds
+jqcheck "PLTR added by growth fund" "len(d) == 1 and d[0]['change'] == 'added' and d[0]['prev_shares'] == 4000000.0"
+
 echo "--- swing ---"
 check "swing brief" 200 GET /api/swing/brief
 jqcheck "regime classified with sourced signals" "d['regime']['regime'] in ('favorable','neutral','defensive','unknown') and len(d['regime']['signals']) == 7 and all(s['source'] for s in d['regime']['signals'])"

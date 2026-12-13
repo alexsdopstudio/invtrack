@@ -36,7 +36,18 @@ def run_job(db: Session, source: str, fn: Callable[[Session], int]) -> Ingestion
 def run_sources(db: Session, sources: list[str]) -> list[IngestionRun]:
     # Imported lazily so a broken optional dependency (e.g. yfinance) only
     # affects its own source.
-    from . import congress, contracts, filings, fundamentals, insider, insider_marketwide, macro, prices, tickers
+    from . import (
+        congress,
+        contracts,
+        filings,
+        fundamentals,
+        funds,
+        insider,
+        insider_marketwide,
+        macro,
+        prices,
+        tickers,
+    )
 
     jobs: dict[str, Callable[[Session], int]] = {
         "tickers": tickers.ingest,
@@ -48,6 +59,7 @@ def run_sources(db: Session, sources: list[str]) -> list[IngestionRun]:
         "filings": filings.ingest,
         "macro": macro.ingest,
         "contracts": contracts.ingest,
+        "funds": funds.ingest,
     }
     runs = []
     for source in sources:
@@ -61,5 +73,5 @@ def run_sources(db: Session, sources: list[str]) -> list[IngestionRun]:
 # cluster-buy tickers get enriched (and scored) in the same pass.
 ALL_SOURCES = [
     "tickers", "congress", "insider", "insider_scan", "fundamentals", "prices", "filings", "macro",
-    "contracts",
+    "contracts", "funds",
 ]
