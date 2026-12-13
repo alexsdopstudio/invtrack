@@ -23,3 +23,6 @@ DATABASE_URL=... .venv/bin/python -m app.cli import-data --dir ../data   # --rep
 
 The export must be at the same schema revision as the target (`manifest.json` → `alembic_revision`).
 JSON columns are JSON text, datetimes UTC. Raw source payloads are included (provenance), never API keys.
+
+**Cloud sessions** restore automatically: the environment setup script runs
+`python -m app.cli restore-data --dir ../data`, which fills `backend/invtrack.db` only if it is empty.

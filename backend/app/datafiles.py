@@ -160,12 +160,19 @@ def import_files(engine: Engine, in_dir: str | Path, replace: bool = False) -> d
                 f"schema mismatch: export is at {manifest['alembic_revision']}, database at {target_rev}"
                 " — run `alembic upgrade head` (and re-export from an up-to-date database)"
             )
-        tables = _tables()
+        from sqlalchemy import inspect
+
+        insp = inspect(conn)
+        # Only tables/columns the target actually has: restore_sqlite fills a
+        # database at the export's (possibly older) revision, and models may
+        # already know newer columns — those stay NULL until migrations run.
+        tables = [t for t in _tables() if insp.has_table(t.name)]
+        present = {t.name: {c["name"] for c in insp.get_columns(t.name)} for t in tables}
         if replace:
             for table in reversed(tables):
                 conn.execute(table.delete())
         else:
-            busy = [t.name for t in tables if conn.execute(select(t).limit(1)).first() is not None]
+            busy = [t.name for t in tables if conn.execute(select(text("1")).select_from(t).limit(1)).first() is not None]
             if busy:
                 raise ValueError(f"target is not empty ({', '.join(busy[:5])}…) — pass --replace")
         for table in tables:
@@ -175,8 +182,10 @@ def import_files(engine: Engine, in_dir: str | Path, replace: bool = False) -> d
                 continue
             n = 0
             target = _insert_table(table)
+            keep = present[table.name]
             for rows in _batches(path, table):
                 if rows:
+                    rows = [{k: v for k, v in r.items() if k in keep} for r in rows]
                     conn.execute(target.insert(), rows)
                     n += len(rows)
             counts[table.name] = n
@@ -208,3 +217,58 @@ def build_duckdb(in_dir: str | Path, db_path: str | Path) -> int:
     finally:
         con.close()
     return len(files)
+
+
+def has_rows(engine: Engine) -> bool:
+    from sqlalchemy import inspect
+
+    with engine.connect() as conn:
+        insp = inspect(conn)
+        return any(
+            insp.has_table(t.name)
+            and conn.execute(select(text("1")).select_from(t).limit(1)).first() is not None
+            for t in _tables()
+        )
+
+
+def restore_sqlite(database_url: str, in_dir: str | Path, alembic_ini: str | Path) -> str:
+    """Bring a local SQLite database to the state of a data/ export, for
+    fresh cloud sessions. Never touches a database that already has rows,
+    and only ever SQLite (it recreates the file). The export may be at an
+    older schema revision than the code: the file is created at the
+    export's revision, filled, then upgraded to head with the normal
+    migrations. Returns a one-line status."""
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine
+    from sqlalchemy.engine import make_url
+
+    url = make_url(database_url)
+    if url.get_backend_name() != "sqlite" or not url.database:
+        return f"skipped: restore only recreates local SQLite files, not {url.get_backend_name()}"
+    src = Path(in_dir)
+    if not (src / "manifest.json").exists():
+        return f"skipped: no export in {src}"
+    manifest = json.loads((src / "manifest.json").read_text())
+    db_file = Path(url.database)
+    if db_file.exists():
+        engine = create_engine(database_url)
+        try:
+            if has_rows(engine):
+                return f"skipped: {db_file.name} already has data"
+        finally:
+            engine.dispose()
+        db_file.unlink()
+
+    cfg = Config(str(alembic_ini))
+    cfg.attributes["database_url"] = database_url  # read by alembic/env.py
+    rev = manifest.get("alembic_revision") or "head"
+    command.upgrade(cfg, rev)
+    engine = create_engine(database_url)
+    try:
+        counts = import_files(engine, src)
+    finally:
+        engine.dispose()
+    command.upgrade(cfg, "head")
+    return (f"restored {sum(counts.values())} rows from {src} "
+            f"(exported {manifest.get('exported_at')}, schema {rev} -> head)")

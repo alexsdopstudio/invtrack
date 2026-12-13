@@ -23,8 +23,12 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # DATABASE_URL from .env / environment (e.g. the Supabase pooler string)
-# always wins over the placeholder in alembic.ini.
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+# wins over the placeholder in alembic.ini; a caller running migrations
+# programmatically on another database passes it in config.attributes
+# (datafiles.restore_sqlite).
+config.set_main_option(
+    "sqlalchemy.url", config.attributes.get("database_url") or get_settings().database_url
+)
 
 target_metadata = Base.metadata
 

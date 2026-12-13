@@ -70,3 +70,25 @@ def test_duckdb_reads_the_export(db, tmp_path):
 
     con = duckdb.connect(str(tmp_path / "inv.duckdb"), read_only=True)
     assert con.execute("SELECT SUM(volume) FROM fact_price").fetchall()[0][0] == 300
+
+
+def test_restore_sqlite_from_older_export_then_skips(db, tmp_path):
+    from pathlib import Path
+
+    from app.datafiles import restore_sqlite
+
+    _seed(db)
+    export_files(db.get_bind(), tmp_path / "exp")
+    # Pretend the export was taken at an older schema revision.
+    m = json.loads((tmp_path / "exp" / "manifest.json").read_text())
+    m["alembic_revision"] = "e5789a4b67ec"  # before ingestion call tracking
+    (tmp_path / "exp" / "manifest.json").write_text(json.dumps(m))
+    ini = Path(__file__).resolve().parent.parent / "alembic.ini"
+    url = f"sqlite:///{tmp_path / 'r.db'}"
+    msg = restore_sqlite(url, tmp_path / "exp", ini)
+    assert msg.startswith("restored"), msg
+    s = sessionmaker(bind=create_engine(url))()
+    assert s.scalar(select(FactPrice.close).where(FactPrice.date == date(2026, 1, 5))) == 2.0
+    assert s.scalars(select(IngestionRun)).first().calls_ok is None  # column dropped in the older export? kept NULL
+    assert restore_sqlite(url, tmp_path / "exp", ini).startswith("skipped: r.db already has data")
+    assert restore_sqlite("postgresql+psycopg://x/y", tmp_path / "exp", ini).startswith("skipped")

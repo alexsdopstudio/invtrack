@@ -11,6 +11,7 @@
     python -m app.cli backtest --years 5        # swing rules replayed in memory; saved to backtest_run
     python -m app.cli export-data --dir ../data [--duckdb ../data/invtrack.duckdb]  # DB -> Parquet files
     python -m app.cli import-data --dir ../data [--replace]   # Parquet files -> DATABASE_URL
+    python -m app.cli restore-data --dir ../data   # fresh local SQLite <- data/ (skips if it has rows)
 """
 
 import argparse
@@ -46,7 +47,19 @@ def main() -> None:
     imp = sub.add_parser("import-data")
     imp.add_argument("--dir", default="../data")
     imp.add_argument("--replace", action="store_true", help="empty every table first")
+    rst = sub.add_parser("restore-data")
+    rst.add_argument("--dir", default="../data")
     args = parser.parse_args()
+
+    if args.command == "restore-data":
+        from pathlib import Path
+
+        from .config import get_settings
+        from .datafiles import restore_sqlite
+
+        ini = Path(__file__).resolve().parent.parent / "alembic.ini"
+        print(restore_sqlite(get_settings().database_url, args.dir, ini))
+        return
 
     if args.command == "export-data":
         from .datafiles import build_duckdb, export_files
