@@ -128,6 +128,12 @@ jqcheck "earnings 8-K decoded" "any(f['form']=='8-K' and f['items'][0]['code']==
 check "8-K red flag in risks" 200 GET /api/tickers/UNH/risks
 jqcheck "UNH impairment flagged from 8-K" "any(f['id']=='8k_2_06' for f in d)"
 
+echo "--- short interest ---"
+check "UNH crowded short flag" 200 GET /api/tickers/UNH/risks
+jqcheck "crowded short from short interest" "any(f['id']=='crowded_short' for f in d)"
+check "ticker detail carries short interest" 200 GET /api/tickers/UNH
+jqcheck "short interest fields served" "d['fundamentals']['short_pct_float'] == 0.22 and d['fundamentals']['days_to_cover'] == 8.5"
+
 echo "--- swing ---"
 check "swing brief" 200 GET /api/swing/brief
 jqcheck "regime classified with sourced signals" "d['regime']['regime'] in ('favorable','neutral','defensive','unknown') and len(d['regime']['signals']) == 7 and all(s['source'] for s in d['regime']['signals'])"

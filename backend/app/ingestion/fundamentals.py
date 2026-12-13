@@ -29,7 +29,20 @@ _RAW_KEYS = [
     "sector",
     "exchange",
     "shortName",
+    "sharesShort",
+    "shortPercentOfFloat",
+    "shortRatio",
+    "dateShortInterest",
 ]
+
+
+def _epoch_date(value: Any) -> date | None:
+    try:
+        from datetime import datetime, timezone
+
+        return datetime.fromtimestamp(float(value), tz=timezone.utc).date() if value else None
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
 
 
 def snapshot_from_info(
@@ -51,6 +64,10 @@ def snapshot_from_info(
         "quarterly_operating_cashflow": quarterly_ocf,
         "insider_ownership_pct": info.get("heldPercentInsiders"),
         "next_earnings_date": next_earnings,
+        "shares_short": info.get("sharesShort"),
+        "short_pct_float": info.get("shortPercentOfFloat"),
+        "days_to_cover": info.get("shortRatio"),
+        "short_interest_date": _epoch_date(info.get("dateShortInterest")),
         "raw": {k: info.get(k) for k in _RAW_KEYS if k in info},
     }
 

@@ -135,6 +135,12 @@ class FactFundamentals(Base):
     quarterly_operating_cashflow: Mapped[float | None] = mapped_column(Float)
     insider_ownership_pct: Mapped[float | None] = mapped_column(Float)
     next_earnings_date: Mapped[date | None] = mapped_column(Date)
+    # Exchange-reported short interest (FINRA, settled twice a month) as
+    # relayed by yfinance; short_interest_date = the settlement date it covers.
+    shares_short: Mapped[float | None] = mapped_column(Float)
+    short_pct_float: Mapped[float | None] = mapped_column(Float)  # fraction, 0.12 = 12%
+    days_to_cover: Mapped[float | None] = mapped_column(Float)
+    short_interest_date: Mapped[date | None] = mapped_column(Date)
     raw: Mapped[dict[str, Any] | None] = mapped_column(JsonCol)
     source: Mapped[str] = mapped_column(String(32), default="yfinance")
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

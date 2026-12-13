@@ -79,6 +79,10 @@ class FundamentalsOut(BaseModel):
     forward_pe: float | None
     market_cap: float | None
     next_earnings_date: date | None = None
+    shares_short: float | None = None
+    short_pct_float: float | None = None
+    days_to_cover: float | None = None
+    short_interest_date: date | None = None
     source: str
     ingested_at: datetime
 

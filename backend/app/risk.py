@@ -116,6 +116,20 @@ def risk_flags(db: Session, ticker: str, today: date | None = None) -> list[dict
             "expect a sharp move either way; research done today may be stale next week.",
         ))
 
+    from .config import get_scoring_config
+
+    crowded = (get_scoring_config().get("swing", {}).get("short_interest", {})
+               .get("crowded_pct_float", 0.10))
+    if snapshot is not None and snapshot.short_pct_float is not None and snapshot.short_pct_float >= crowded:
+        dtc = f", {snapshot.days_to_cover:.1f} days to cover" if snapshot.days_to_cover else ""
+        flags.append(_flag(
+            "crowded_short", "warning",
+            "Crowded short",
+            f"{snapshot.short_pct_float:.0%} of the float is sold short{dtc} "
+            f"(settlement {snapshot.short_interest_date or snapshot.as_of}) — "
+            "expect violent moves both ways.",
+        ))
+
     if snapshot is not None:
         runway = cash_runway_quarters(
             float(snapshot.total_cash) if snapshot.total_cash is not None else None,

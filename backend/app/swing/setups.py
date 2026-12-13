@@ -278,6 +278,38 @@ def _earnings(ticker: str, ctx: Context, as_of: date, window: int) -> date | Non
     return nxt if as_of < nxt <= as_of + timedelta(days=window) else None
 
 
+def _short_interest(ticker: str, ctx: Context, as_of: date, sw: dict[str, Any]) -> dict[str, Any] | None:
+    """Crowded-short check from the latest snapshot knowable on as_of."""
+    cfg = sw.get("short_interest") or {}
+    snaps = [f for f in ctx.fundamentals.get(ticker, []) if f.as_of <= as_of
+             and (f.short_pct_float is not None or f.days_to_cover is not None)]
+    if not snaps or not cfg:
+        return None
+    f = snaps[-1]
+    pct, dtc = f.short_pct_float, f.days_to_cover
+    squeeze = ((pct is not None and pct >= cfg["squeeze_pct_float"])
+               or (dtc is not None and dtc >= cfg["squeeze_days_to_cover"]))
+    crowded = squeeze or (pct is not None and pct >= cfg["crowded_pct_float"])
+    if not crowded:
+        return None
+    parts = []
+    if pct is not None:
+        parts.append(f"{pct:.0%} of the float sold short")
+    if dtc is not None:
+        parts.append(f"{dtc:.1f} days to cover")
+    when = f.short_interest_date or f.as_of
+    return {
+        "squeeze": squeeze,
+        "warning": {
+            "id": "short_squeeze" if squeeze else "crowded_short",
+            "label": "Short-squeeze risk" if squeeze else "Crowded short",
+            "detail": f"{', '.join(parts).capitalize()} (settlement {when.isoformat()}): "
+                      f"sharp rallies on short covering are possible.",
+            "source": "FINRA short interest via yfinance",
+        },
+    }
+
+
 def evaluate(ticker: str, book: BarBook, ctx: Context, cfg: dict[str, Any], as_of: date,
              regime: dict[str, Any], sectors: list[dict[str, Any]]) -> dict[str, Any]:
     """Full setup evaluation for one ticker. Returns a dict with `status`:
@@ -339,6 +371,13 @@ def evaluate(ticker: str, book: BarBook, ctx: Context, cfg: dict[str, Any], as_o
         if sw["earnings"][f"avoid_{side}"]:
             return {**out, "status": "earnings_blackout", "warnings": warnings,
                     "reason": f"Earnings on {earnings.isoformat()} — {side}s skip the event by rule."}
+
+    si = _short_interest(ticker, ctx, as_of, sw)
+    if si:
+        warnings.append(si["warning"])
+        if side == "short" and si["squeeze"]:
+            return {**out, "status": "squeeze_risk", "warnings": warnings,
+                    "reason": si["warning"]["detail"] + " Shorts skip squeeze candidates by rule."}
 
     if inputs["ma_fast"] and abs(bars[-1].close - inputs["ma_fast"]) > 3 * a:
         warnings.append({"id": "extended", "label": "Extended from the 20-day average",

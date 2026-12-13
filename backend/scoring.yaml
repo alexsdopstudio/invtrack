@@ -166,6 +166,13 @@ swing:
     lookback_days: 30            # red-flag 8-K items this recent vote against longs
     earnings_reaction_days: 45   # how long an earnings reaction keeps voting
     reaction_threshold: 0.03     # |next-session move| above this = a directional vote
+  # Short interest (exchange-reported twice a month, via yfinance). Crowded
+  # shorts can squeeze violently: shorts are skipped above the squeeze line,
+  # warned above the crowded line; longs just get an informational warning.
+  short_interest:
+    crowded_pct_float: 0.10
+    squeeze_pct_float: 0.20
+    squeeze_days_to_cover: 7
   # Risk multiplier per side and regime (0 = that side is switched off).
   regime_policy:
     favorable: {long: 1.0, short: 0.0}

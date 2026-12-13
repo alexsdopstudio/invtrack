@@ -49,6 +49,10 @@ export interface Fundamentals {
   forward_pe: number | null;
   market_cap: number | null;
   next_earnings_date: string | null;
+  shares_short: number | null;
+  short_pct_float: number | null;
+  days_to_cover: number | null;
+  short_interest_date: string | null;
   source: string;
 }
 

@@ -194,13 +194,16 @@ def seed_demo(db: Session) -> dict[str, int]:
         "UNH": {"revenue_growth_yoy": 0.07, "gross_margin": 0.24, "operating_margin": 0.08,
                  "debt_to_equity": 0.85, "pe": 12.0, "forward_pe": 11.0, "market_cap": 4.5e11,
                  "current_ratio": 0.9, "total_cash": 2.5e10,
-                 "quarterly_operating_cashflow": 8.0e9},  # insider ownership: unknown
+                 "quarterly_operating_cashflow": 8.0e9,  # insider ownership: unknown
+                 # crowded short: shorts on UNH are skipped as squeeze candidates
+                 "shares_short": 2.0e8, "short_pct_float": 0.22, "days_to_cover": 8.5},
         # discovery ticker sized to pass most screener criteria (demo of the
         # aggressive-growth profile: small, fast-growing, high-margin, solvent)
         "PLTR": {"revenue_growth_yoy": 0.30, "gross_margin": 0.80, "operating_margin": 0.16,
                  "debt_to_equity": 0.10, "pe": 60.0, "forward_pe": 48.0, "market_cap": 1.5e9,
                  "current_ratio": 5.9, "total_cash": 3.0e9,
-                 "quarterly_operating_cashflow": -5.0e7, "insider_ownership_pct": 0.13},
+                 "quarterly_operating_cashflow": -5.0e7, "insider_ownership_pct": 0.13,
+                 "shares_short": 2.6e8, "short_pct_float": 0.12, "days_to_cover": 2.1},
         # AVGO stays congress-only on purpose (missing-data paths in Radar + screener)
     }
     # Next earnings dates: NVDA reports inside the 14-day window (drives the
@@ -208,6 +211,9 @@ def seed_demo(db: Session) -> dict[str, int]:
     earnings = {"NVDA": 10, "MSFT": 40}
     for t, days_ahead in earnings.items():
         fundamentals[t]["next_earnings_date"] = date.today() + timedelta(days=days_ahead)
+    for snap in fundamentals.values():
+        if "short_pct_float" in snap:
+            snap["short_interest_date"] = date.today() - timedelta(days=12)
 
     counts["fundamentals"] = sum(
         upsert_snapshot(db, t, {**snap, "raw": {"demo": True}}, date.today())

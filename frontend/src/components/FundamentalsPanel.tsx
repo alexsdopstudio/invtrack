@@ -24,6 +24,9 @@ export default function FundamentalsPanel({ f }: { f: Fundamentals | null }) {
     ["P/E (forward)", fmtNum(f.forward_pe)],
     ["Market cap", fmtCap(f.market_cap)],
     ["Next earnings", f.next_earnings_date ?? "—"],
+    ["Short interest (% float)", fmtPct(f.short_pct_float)],
+    ["Days to cover", fmtNum(f.days_to_cover)],
+    ["Short interest as of", f.short_interest_date ?? "—"],
   ];
   return (
     <div>

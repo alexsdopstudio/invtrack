@@ -59,6 +59,7 @@ const STATUS_LABEL: Record<string, string> = {
   regime_blocked: "Blocked by regime",
   earnings_blackout: "Earnings blackout",
   illiquid: "Illiquid",
+  squeeze_risk: "Squeeze risk",
   too_small: "Size < 1 share",
   insufficient_history: "Short history",
   stale_prices: "Stale prices",
