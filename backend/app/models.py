@@ -301,3 +301,24 @@ class SwingBriefArchive(Base):
     markdown: Mapped[str] = mapped_column(Text)
     payload: Mapped[dict[str, Any]] = mapped_column(JsonCol)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FactContract(Base):
+    """Federal contract awards from USAspending.gov (keyless API), matched to
+    a tracked ticker by recipient name — an imperfect join, so every row
+    keeps the recipient name it matched on."""
+
+    __tablename__ = "fact_contract"
+
+    award_id: Mapped[str] = mapped_column(String(128), primary_key=True)  # generated_internal_id
+    ticker: Mapped[str] = mapped_column(String(12), index=True)
+    recipient_name: Mapped[str | None] = mapped_column(String(255))
+    amount: Mapped[float | None] = mapped_column(Float)
+    start_date: Mapped[date | None] = mapped_column(Date, index=True)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    agency: Mapped[str | None] = mapped_column(String(255))
+    sub_agency: Mapped[str | None] = mapped_column(String(255))
+    description: Mapped[str | None] = mapped_column(Text)
+    raw: Mapped[dict[str, Any] | None] = mapped_column(JsonCol)
+    source: Mapped[str] = mapped_column(String(32), default="usaspending")
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

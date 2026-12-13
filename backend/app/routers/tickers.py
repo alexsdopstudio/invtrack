@@ -8,6 +8,7 @@ from ..db import get_db
 from ..models import (
     DimTicker,
     FactCongressTrade,
+    FactContract,
     FactFiling,
     FactFundamentals,
     FactInsiderTrade,
@@ -19,6 +20,7 @@ from ..ingestion.filings import describe_items
 from ..risk import risk_flags
 from ..schemas import (
     CongressTradeOut,
+    ContractOut,
     FilingOut,
     FundamentalsOut,
     InsiderTradeOut,
@@ -128,6 +130,24 @@ def filings(ticker: str, limit: int = 50, db: Session = Depends(get_db)):
          "report_date": f.report_date, "url": f.url, "items": describe_items(f.items)}
         for f in rows
     ]
+
+
+@router.get("/{ticker}/contracts", response_model=list[ContractOut])
+def contracts(ticker: str, limit: int = 50, db: Session = Depends(get_db)):
+    """Federal contract awards matched to this company (USAspending.gov)."""
+    from ..ingestion.contracts import AWARD_URL
+
+    dim = _get_ticker(db, ticker)
+    rows = db.scalars(
+        select(FactContract).where(FactContract.ticker == dim.ticker)
+        .order_by(FactContract.start_date.desc().nullslast()).limit(limit)
+    ).all()
+    out = []
+    for c in rows:
+        item = ContractOut.model_validate(c).model_dump()
+        item["url"] = AWARD_URL.format(award_id=c.award_id) if c.award_id.startswith("CONT_") else None
+        out.append(item)
+    return out
 
 
 @router.get("/{ticker}/stats", response_model=PriceStats)

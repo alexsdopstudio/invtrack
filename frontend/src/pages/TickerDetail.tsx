@@ -5,6 +5,7 @@ import AnalyzeFiling from "../components/AnalyzeFiling";
 import FundamentalsPanel from "../components/FundamentalsPanel";
 import PriceChart from "../components/PriceChart";
 import ReturnsCalculator from "../components/ReturnsCalculator";
+import ContractsPanel from "../components/ContractsPanel";
 import FilingsPanel from "../components/FilingsPanel";
 import RiskFlags from "../components/RiskFlags";
 import ScoreBadge from "../components/ScoreBadge";
@@ -118,6 +119,9 @@ export default function TickerDetailPage() {
 
       <Section title="SEC filings & catalysts (8-K items decoded)">
         <FilingsPanel ticker={detail.ticker} />
+      </Section>
+      <Section title="Federal contracts (USAspending.gov, matched by company name)">
+        <ContractsPanel ticker={detail.ticker} />
       </Section>
       <Section title="Congressional trades (STOCK Act disclosures — lagged up to 45 days)">
         <CongressTradesTable trades={congress ?? []} />

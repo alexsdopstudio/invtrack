@@ -222,7 +222,9 @@ The **Swing** page is an after-close brief built as a funnel:
 Two extra keyless sources feed this: `ingest filings` (the data.sec.gov
 submissions feed — 8-K with item codes, 10-Q, 10-K; also shown on each ticker
 page and as risk flags) and `ingest macro` (FRED CSV download, no API key). Both
-run as part of `ingest all`.
+run as part of `ingest all`. So does `ingest contracts`: federal contract
+awards from USAspending.gov (keyless), matched by company name — new awards
+worth ≥0.5% of market cap add a bullish **contracts** vote.
 
 Every refused setup shows why (no trend, weak support, blocked by regime,
 earnings blackout, illiquid...). All rules live under `swing:` in

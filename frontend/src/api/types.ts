@@ -295,7 +295,7 @@ export interface SectorRow {
 }
 
 export interface SwingSignal {
-  category: "technical" | "sector" | "insider" | "congress" | "fundamentals" | "catalyst";
+  category: "technical" | "sector" | "insider" | "congress" | "fundamentals" | "catalyst" | "contracts";
   direction: Direction;
   stance: "pro" | "con" | "neutral" | null;
   label: string;
@@ -471,4 +471,16 @@ export interface ArchivedBriefRow {
 export interface ArchivedBrief extends ArchivedBriefRow {
   markdown: string;
   payload: Record<string, unknown>;
+}
+
+export interface Contract {
+  award_id: string;
+  recipient_name: string | null;
+  amount: number | null;
+  start_date: string | null;
+  end_date: string | null;
+  agency: string | null;
+  sub_agency: string | null;
+  description: string | null;
+  url: string | null;
 }

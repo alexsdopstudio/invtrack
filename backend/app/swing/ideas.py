@@ -217,7 +217,7 @@ def review(db: Session, since: date | None = None) -> dict[str, Any]:
         return {k: _stats(v) for k, v in sorted(out.items())}
 
     by_category = {}
-    for cat in ("sector", "insider", "congress", "fundamentals", "catalyst"):
+    for cat in ("sector", "insider", "congress", "fundamentals", "catalyst", "contracts"):
         pro, other = [], []
         for i in closed:
             stance = next((s.get("stance") for s in i.signals if s["category"] == cat), None)

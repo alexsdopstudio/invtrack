@@ -27,6 +27,7 @@ from ..ingestion.filings import describe_items
 from ..models import (
     DimTicker,
     FactCongressTrade,
+    FactContract,
     FactFiling,
     FactFundamentals,
     FactInsiderTrade,
@@ -37,7 +38,7 @@ from .market import PRICE_SOURCE
 
 LOOKBACK_DAYS = 90
 FORM4_FILING_LAG_DAYS = 2
-CATEGORIES = ("technical", "sector", "insider", "congress", "fundamentals", "catalyst")
+CATEGORIES = ("technical", "sector", "insider", "congress", "fundamentals", "catalyst", "contracts")
 
 
 @dataclass
@@ -50,6 +51,8 @@ class Context:
     fundamentals: dict[str, list[FactFundamentals]] = field(default_factory=dict)
     scores: dict[str, list[Score]] = field(default_factory=dict)
     filings: dict[str, list[FactFiling]] = field(default_factory=dict)
+    contracts: dict[str, list[FactContract]] = field(default_factory=dict)
+    contracts_ingested: bool = False
 
     @classmethod
     def load(cls, db: Session, tickers: list[str]) -> "Context":
@@ -74,6 +77,9 @@ class Context:
         for f in db.scalars(select(FactFiling).where(FactFiling.ticker.in_(ts))
                             .order_by(FactFiling.filing_date)):
             ctx.filings.setdefault(f.ticker, []).append(f)
+        ctx.contracts_ingested = db.scalar(select(FactContract.award_id).limit(1)) is not None
+        for c in db.scalars(select(FactContract).where(FactContract.ticker.in_(ts))):
+            ctx.contracts.setdefault(c.ticker, []).append(c)
         return ctx
 
 
@@ -270,6 +276,40 @@ def _catalyst(ticker: str, ctx: Context, book: BarBook, cfg: dict[str, Any],
                 f"{c['earnings_reaction_days']}.", src, all_filings[-1].filing_date if all_filings else None)
 
 
+def _contracts(ticker: str, ctx: Context, cfg: dict[str, Any], as_of: date) -> dict[str, Any]:
+    """New federal contract awards (by start date) vs the company's size."""
+    c = cfg["swing"].get("contracts") or {}
+    src = "USAspending.gov contract awards"
+    if not ctx.contracts_ingested:
+        return _sig("contracts", None, "Federal contracts not ingested",
+                    "Run `ingest contracts` (USAspending.gov, keyless).", src, None)
+    since = as_of - timedelta(days=c.get("lookback_days", 90))
+    awards = [a for a in ctx.contracts.get(ticker, [])
+              if a.start_date and since <= a.start_date <= as_of and (a.amount or 0) > 0]
+    if not awards:
+        return _sig("contracts", 0, "No new federal contracts",
+                    f"No new contract awards in {c.get('lookback_days', 90)} days.", src, None)
+    total = sum(a.amount for a in awards)
+    last = max(a.start_date for a in awards)
+    # Company size only scales materiality and moves slowly: a snapshot taken
+    # up to a week after as_of (e.g. a weekend ingest) is acceptable here.
+    snaps = [f for f in ctx.fundamentals.get(ticker, [])
+             if f.as_of <= as_of + timedelta(days=7) and f.market_cap]
+    mcap = snaps[-1].market_cap if snaps else None
+    agencies = sorted({a.agency for a in awards if a.agency})[:3]
+    detail = (f"{len(awards)} new award(s) worth ${total:,.0f}"
+              + (f" from {', '.join(agencies)}" if agencies else "") + ".")
+    if not mcap:
+        return _sig("contracts", 0, f"${total / 1e6:,.1f}M in new contracts",
+                    detail + " Market cap unknown, so materiality can't be judged.", src, last, total)
+    share = total / mcap
+    material = share >= c.get("material_pct_of_market_cap", 0.005)
+    return _sig("contracts", 1 if material else 0,
+                f"${total / 1e6:,.1f}M in new contracts ({share:.2%} of market cap)",
+                detail + (" Material for a company this size." if material
+                          else " Small relative to the company's size."), src, last, round(share, 5))
+
+
 def _earnings(ticker: str, ctx: Context, as_of: date, window: int) -> date | None:
     snaps = [f for f in ctx.fundamentals.get(ticker, []) if f.as_of <= as_of]
     if not snaps or snaps[-1].next_earnings_date is None:
@@ -347,6 +387,7 @@ def evaluate(ticker: str, book: BarBook, ctx: Context, cfg: dict[str, Any], as_o
         _congress(ticker, ctx, as_of),
         _fundamentals(ticker, ctx, as_of),
         _catalyst(ticker, ctx, book, cfg, as_of),
+        _contracts(ticker, ctx, cfg, as_of),
     ]
     for s in signals:
         s["stance"] = (None if s["direction"] is None

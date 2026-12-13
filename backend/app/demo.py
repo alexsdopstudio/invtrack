@@ -318,6 +318,25 @@ def seed_demo(db: Session) -> dict[str, int]:
         vix_rows.append({"series_id": "VIXCLS", "date": d, "value": round(vix, 2)})
     counts["macro"] = upsert_series(db, "BAMLH0A0HYM2", oas_rows) + upsert_series(db, "VIXCLS", vix_rows)
 
+    # Federal contracts (USAspending shape): PLTR is a government contractor —
+    # a recent Army award is material for the demo's small market cap.
+    from .ingestion.contracts import upsert_contracts
+
+    def award(aid, ticker, recipient, amount, days_ago, agency, desc):
+        start = date.today() - timedelta(days=days_ago)
+        return {"award_id": aid, "ticker": ticker, "recipient_name": recipient, "amount": amount,
+                "start_date": start, "end_date": start + timedelta(days=365), "agency": agency,
+                "sub_agency": None, "description": desc, "raw": {"demo": True}}
+
+    counts["contracts"] = upsert_contracts(db, [
+        award("CONT_AWD_DEMO1", "PLTR", "PALANTIR USG INC", 4.1e7, 25, "Department of Defense",
+              "DATA ANALYTICS PLATFORM (demo)"),
+        award("CONT_AWD_DEMO2", "PLTR", "PALANTIR USG INC", 1.2e7, 140, "Department of Homeland Security",
+              "SOFTWARE LICENSES (demo)"),
+        award("CONT_AWD_DEMO3", "MSFT", "MICROSOFT CORPORATION", 2.5e7, 40, "General Services Administration",
+              "CLOUD SERVICES (demo)"),
+    ])
+
     counts["scores"] = len(engine.compute_and_store(db))
 
     # Backdated score history (past ~5 months) so the "why did my score

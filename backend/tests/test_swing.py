@@ -200,7 +200,8 @@ def test_uptrend_becomes_long_idea_with_sourced_signals(db):
     s = evaluate("AAA", book, ctx, c, END, reg, sectors)
     assert s["side"] == "long" and s["status"] == "idea", s.get("reason")
     cats = {sig["category"]: sig for sig in s["signals"]}
-    assert set(cats) == {"technical", "sector", "insider", "congress", "fundamentals", "catalyst"}
+    assert set(cats) == {"technical", "sector", "insider", "congress", "fundamentals", "catalyst",
+                         "contracts"}
     assert cats["technical"]["stance"] == "pro" and cats["sector"]["stance"] == "pro"
     assert "fundamentals" in s["missing"]  # never silently zero
     assert "catalyst" in s["missing"]  # no filings ingested

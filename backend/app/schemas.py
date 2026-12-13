@@ -317,7 +317,7 @@ class SectorRow(BaseModel):
 
 
 class SwingSignal(BaseModel):
-    category: str  # technical | sector | insider | congress | fundamentals | catalyst
+    category: str  # technical | sector | insider | congress | fundamentals | catalyst | contracts
     direction: int | None
     stance: str | None = None  # pro | con | neutral | None (missing)
     label: str
@@ -512,3 +512,17 @@ class ArchivedBriefRow(BaseModel):
 class ArchivedBrief(ArchivedBriefRow):
     markdown: str
     payload: dict[str, Any]
+
+
+class ContractOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    award_id: str
+    recipient_name: str | None
+    amount: float | None
+    start_date: date | None
+    end_date: date | None
+    agency: str | None
+    sub_agency: str | None
+    description: str | None
+    url: str | None = None
