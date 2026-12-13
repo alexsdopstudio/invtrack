@@ -99,3 +99,13 @@ def test_price_stats_drawdown(db):
     _add_prices(db, "NVDA", closes)
     stats = price_stats(db, "NVDA")
     assert stats["max_drawdown"] == -0.5
+
+
+def test_discovery_skips_funds_not_in_sec_company_list(db):
+    from app.models import DimTicker
+
+    db.add(DimTicker(ticker="PLTR", cik="1", name="Palantir"))
+    db.commit()
+    add_trade(db, "PLTR", "buy", 5, 1001, 15000)
+    add_trade(db, "IEF", "buy", 5, 500001, 1000000)  # Treasury ETF: not a company
+    assert discovered_tickers(db) == ["PLTR"]

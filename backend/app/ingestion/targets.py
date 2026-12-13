@@ -15,7 +15,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..models import FactCongressTrade, FactInsiderTrade, WatchlistItem
+from ..models import DimTicker, FactCongressTrade, FactInsiderTrade, WatchlistItem
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,12 @@ def activity_date():
 
 
 def discovered_tickers(db: Session, limit: int = DISCOVERY_LIMIT) -> list[str]:
+    """Top net-bought tickers among operating companies. Members buy a lot of
+    Treasury/bond ETFs, which are not in SEC's company list (dim_ticker): no
+    insiders, filings or fundamentals to research, so they are skipped once
+    the ticker map has been ingested."""
     since = date.today() - timedelta(days=DISCOVERY_WINDOW_DAYS)
+    companies_known = db.scalar(select(DimTicker.ticker).limit(1)) is not None
     stmt = (
         select(FactCongressTrade.ticker)
         .where(
@@ -60,6 +65,8 @@ def discovered_tickers(db: Session, limit: int = DISCOVERY_LIMIT) -> list[str]:
         .order_by(func.sum(_signed_midpoint()).desc())
         .limit(limit)
     )
+    if companies_known:
+        stmt = stmt.where(FactCongressTrade.ticker.in_(select(DimTicker.ticker)))
     return list(db.scalars(stmt))
 
 
