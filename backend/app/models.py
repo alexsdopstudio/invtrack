@@ -93,6 +93,11 @@ class FactInsiderTrade(Base):
     # trades carry no timing signal. None = filed before we parsed the flag
     # (backfill with `python -m app.cli backfill-10b51`).
     is_10b5_1: Mapped[bool | None] = mapped_column(default=None)
+    # When the Form 4 became public (point-in-time) and which form it was:
+    # a 4/A amendment replaces the original's rows instead of adding to them.
+    # None = ingested before these were recorded.
+    filing_date: Mapped[date | None] = mapped_column(Date)
+    form: Mapped[str | None] = mapped_column(String(8))
     shares: Mapped[float | None] = mapped_column(Float)
     price: Mapped[float | None] = mapped_column(Float)
     value: Mapped[float | None] = mapped_column(Float)
@@ -113,6 +118,17 @@ class FactPrice(Base):
     volume: Mapped[float | None] = mapped_column(Float)
     source: Mapped[str] = mapped_column(String(32), default="yfinance")
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SeenFiling(Base):
+    """SEC accessions already fetched and parsed (with or without rows we
+    keep), so daily ingestion never downloads the same document twice."""
+
+    __tablename__ = "seen_filing"
+
+    accession_no: Mapped[str] = mapped_column(String(32), primary_key=True)
+    source: Mapped[str] = mapped_column(String(32))
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class FactPriceAlt(Base):

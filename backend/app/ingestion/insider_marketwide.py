@@ -21,7 +21,14 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from . import http
-from .insider import list_xml_docs, parse_form4_xml, upsert_insider_trades
+from .insider import (
+    list_xml_docs,
+    mark_seen,
+    parse_form4_xml,
+    seen_accessions,
+    upsert_insider_trades,
+    with_filing_meta,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +138,11 @@ def ingest(db: Session) -> int:
             except Exception as exc:  # noqa: BLE001 - per-day isolation
                 errors.append(f"{day}: {exc}")
                 continue
-            for entry in parse_daily_index(index_text):
+            entries = list({e["accession_no"]: e for e in parse_daily_index(index_text)}.values())
+            seen = seen_accessions(db, [e["accession_no"] for e in entries])
+            for entry in entries:
+                if entry["accession_no"] in seen:
+                    continue  # already parsed on an earlier run
                 try:
                     rows = _fetch_filing_rows(
                         client, entry["cik_int"], entry["accession_no"]
@@ -145,7 +156,8 @@ def ingest(db: Session) -> int:
                 buys = keep_open_market_buys(rows, settings.insider_scan_min_buy)
                 for row in buys:
                     row["source"] = SOURCE
-                count += upsert_insider_trades(db, buys)
+                count += upsert_insider_trades(db, with_filing_meta(buys, day, entry["form"]))
+                mark_seen(db, entry["accession_no"], SOURCE)
                 any_success = True
     if errors and not any_success:
         raise RuntimeError("; ".join(errors[:5]))

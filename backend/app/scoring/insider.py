@@ -28,7 +28,8 @@ def compute(db: Session, ticker: str, config: dict[str, Any], today: date) -> di
             FactInsiderTrade.transaction_date <= today,
         )
     ).all()
-    trades = [t for t in trades if t.value]
+    # point-in-time: a Form 4 counts from the day it was filed (when known)
+    trades = [t for t in trades if t.value and (t.filing_date is None or t.filing_date <= today)]
     if not trades:
         return None
 

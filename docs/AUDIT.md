@@ -12,7 +12,7 @@ Revisione del codice su `main` (commit `40e59cb`). Ogni punto indica il file e c
 `trackrecord.forward_returns` prende **un campione per ticker per giorno**. Il punteggio di NVDA di lunedì e quello di martedì sono quasi identici e i loro rendimenti a 90 giorni si sovrappongono per 89 giorni su 90. Con 10 ticker per 60 giorni il sistema dichiara 600 campioni, ma l'evidenza indipendente è di circa 10–20. `min_samples: 8` viene quindi superato quasi subito: la pagina dice "dati sufficienti" quando non lo sono, e hit rate e medie sembrano molto più affidabili di quanto siano.
 **Correzione:** campioni non sovrapposti (un campione per ticker ogni N giorni = orizzonte), n effettivo mostrato in pagina, intervallo di confidenza sulla media.
 
-### 3. Le Form 4/A (rettifiche) vengono contate due volte
+### ✅ 3. Le Form 4/A (rettifiche) vengono contate due volte
 `ingestion/insider.py` scarica sia le Form 4 sia le 4/A, con chiave `(accession, riga)`. Una 4/A ha un numero di accession nuovo e di solito ripete l'intera transazione, quindi lo **stesso acquisto entra due volte** nel punteggio insider, nei cluster e nella scoperta.
 **Correzione:** quando arriva una 4/A, sostituire le righe della Form 4 originale (stesso dichiarante, stessa data, stesso codice) invece di aggiungerle.
 
@@ -37,19 +37,19 @@ Le due logiche danno risposte diverse sulla stessa cosa.
 
 ## P1 — Inefficienze e dati persi
 
-### 8. L'ingestione insider riscarica tutto ogni giorno
+### ✅ 8. L'ingestione insider riscarica tutto ogni giorno
 `insider.ingest` scarica di nuovo l'XML di **ogni** Form 4 degli ultimi 180 giorni, anche se è già nel database. Con 50 ticker sono circa 2.000 richieste al giorno (circa 17 minuti con il limite SEC di 2 richieste al secondo), quasi tutte inutili.
 **Correzione:** saltare le accession già presenti prima di fare la richiesta.
 
-### 9. Ogni salvataggio legge l'intera tabella insider
+### ✅ 9. Ogni salvataggio legge l'intera tabella insider
 `upsert_insider_trades` carica **tutte** le righe di `fact_insider_trade`, JSON `raw` compreso, per ogni singolo filing. Con la scansione market-wide la tabella cresce ogni giorno e il costo diventa quadratico: si rallenta da solo nel tempo.
 **Correzione:** controllo dei duplicati con una query sulle sole accession del filing corrente.
 
-### 10. Tetto di 40 Form 4 per azienda
+### ✅ 10. Tetto di 40 Form 4 per azienda
 `MAX_FILINGS_PER_CIK = 40`: per le mega-cap (Apple, Alphabet), 40 filing coprono poche settimane di assegnazioni e vendite. La finestra di 90 giorni dello score può essere **incompleta senza che nulla lo segnali**.
 **Correzione:** con il punto 8 risolto il tetto può salire molto (si scaricano solo i nuovi), oppure va dichiarata la copertura effettiva.
 
-### 11. La data di deposito della Form 4 non viene salvata
+### ✅ 11. La data di deposito della Form 4 non viene salvata
 `FactInsiderTrade` non ha `filing_date`. Lo swing presume che la Form 4 sia pubblica 2 giorni dopo la transazione; le Form 4 depositate in ritardo violano questa ipotesi e lo score usa la data della transazione. Il dato è già nel feed: va salvato e usato come data "point-in-time".
 
 ### 12. I pesi dei politici vengono ricalcolati per ogni ticker

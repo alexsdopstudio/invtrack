@@ -12,7 +12,7 @@ earnings report falls inside the holding window. Every refusal is recorded
 with its reason — nothing is silently dropped.
 
 Point-in-time: all inputs are filtered to what was knowable on `as_of`
-(Form 4s assumed public 2 days after the trade, congress trades on their
+(Form 4s on their filing date — or 2 days after the trade when unrecorded, congress trades on their
 disclosure date, scores and fundamentals by their own timestamps)."""
 
 import math
@@ -157,10 +157,16 @@ def _sector(ticker: str, ctx: Context, sectors_by_name: dict[str, dict[str, Any]
         f"{PRICE_SOURCE} ({row['etf']})", as_of, row["rs"])
 
 
+def public_by(t: FactInsiderTrade) -> date:
+    """When a Form 4 became public: its filing date when recorded, else the
+    legal deadline (2 business days, approximated as calendar days)."""
+    return t.filing_date or t.transaction_date + timedelta(days=FORM4_FILING_LAG_DAYS)
+
+
 def _insider(ticker: str, ctx: Context, as_of: date) -> dict[str, Any]:
-    known_by = as_of - timedelta(days=FORM4_FILING_LAG_DAYS)
     since = as_of - timedelta(days=LOOKBACK_DAYS)
-    trades = [t for t in ctx.insider.get(ticker, []) if since <= t.transaction_date <= known_by]
+    trades = [t for t in ctx.insider.get(ticker, [])
+              if since <= t.transaction_date and public_by(t) <= as_of]
     buys = [t for t in trades if t.code == "P"]
     sells = [t for t in trades if t.code == "S" and not t.is_10b5_1]
     buy_val = sum(t.value or 0 for t in buys)

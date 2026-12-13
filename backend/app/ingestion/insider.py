@@ -14,7 +14,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import DimTicker, FactInsiderTrade
+from ..models import DimTicker, FactInsiderTrade, SeenFiling
 from . import http, targets
 
 logger = logging.getLogger(__name__)
@@ -23,7 +23,9 @@ SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik}.json"
 ARCHIVES_URL = "https://www.sec.gov/Archives/edgar/data/{cik_int}/{accession_nodash}/{doc}"
 
 LOOKBACK_DAYS = 180
-MAX_FILINGS_PER_CIK = 40
+# Already-seen accessions are skipped before any download, so a generous cap
+# costs nothing after the first run and keeps mega-caps' 180 days complete.
+MAX_FILINGS_PER_CIK = 250
 
 
 def recent_form4_filings(
@@ -45,6 +47,7 @@ def recent_form4_filings(
                 "accession_no": recent["accessionNumber"][i],
                 "primary_doc": recent["primaryDocument"][i],
                 "filing_date": filing_date,
+                "form": form,
             }
         )
         if len(out) >= limit:
@@ -174,21 +177,81 @@ def parse_form4_xml(xml_text: str, accession_no: str) -> list[dict[str, Any]]:
     return rows
 
 
+def _amend_key(row: dict[str, Any]) -> tuple:
+    return (row["ticker"], row.get("insider_name"), row["transaction_date"], row["code"])
+
+
 def upsert_insider_trades(db: Session, rows: list[dict[str, Any]]) -> int:
+    """Idempotent on (accession_no, row_index). A 4/A restates the original
+    filing: its rows replace the earlier rows of the same insider, date and
+    transaction code (and an original arriving after its amendment is
+    dropped) — otherwise every amended trade would count twice. Only the
+    rows that could collide are queried, never the whole table."""
+    if not rows:
+        return 0
+    accessions = {r["accession_no"] for r in rows}
     existing = {
-        (r.accession_no, r.row_index)
-        for r in db.scalars(select(FactInsiderTrade))
+        (t.accession_no, t.row_index): t
+        for t in db.scalars(select(FactInsiderTrade).where(
+            FactInsiderTrade.accession_no.in_(accessions)))
     }
+    keys = {_amend_key(r) for r in rows}
+    tickers = {k[0] for k in keys}
+    same_day = [
+        t for t in db.scalars(select(FactInsiderTrade).where(
+            FactInsiderTrade.ticker.in_(tickers),
+            FactInsiderTrade.transaction_date.in_({k[2] for k in keys})))
+        if (t.ticker, t.insider_name, t.transaction_date, t.code) in keys
+    ]
     count = 0
     for row in rows:
         key = (row["accession_no"], row["row_index"])
-        if key in existing:
+        current = existing.get(key)
+        if current is not None:
+            # backfill provenance on rows ingested before it was recorded
+            if current.filing_date is None and row.get("filing_date"):
+                current.filing_date = row["filing_date"]
+            if current.form is None and row.get("form"):
+                current.form = row["form"]
             continue
-        existing.add(key)
-        db.add(FactInsiderTrade(**row))
+        k = _amend_key(row)
+        others = [t for t in same_day if t.accession_no != row["accession_no"]
+                  and (t.ticker, t.insider_name, t.transaction_date, t.code) == k]
+        if row.get("form") == "4/A":
+            for t in others:
+                if t.form != "4/A":
+                    db.delete(t)
+                    same_day.remove(t)
+        elif any(t.form == "4/A" for t in others):
+            continue  # the amendment already superseded this original
+        obj = FactInsiderTrade(**row)
+        db.add(obj)
+        existing[key] = obj
+        same_day.append(obj)
         count += 1
     db.commit()
     return count
+
+
+def seen_accessions(db: Session, accessions: list[str]) -> set[str]:
+    if not accessions:
+        return set()
+    return set(db.scalars(select(SeenFiling.accession_no).where(
+        SeenFiling.accession_no.in_(accessions))))
+
+
+def mark_seen(db: Session, accession_no: str, source: str) -> None:
+    if db.get(SeenFiling, accession_no) is None:
+        db.add(SeenFiling(accession_no=accession_no, source=source))
+    db.commit()
+
+
+def with_filing_meta(rows: list[dict[str, Any]], filing_date: date | None,
+                     form: str | None) -> list[dict[str, Any]]:
+    for r in rows:
+        r["filing_date"] = filing_date
+        r["form"] = form
+    return rows
 
 
 def ingest(db: Session) -> int:
@@ -210,6 +273,8 @@ def ingest(db: Session) -> int:
                     client, SUBMISSIONS_URL.format(cik=t.cik)
                 ).json()
                 filings = recent_form4_filings(submissions, since)
+                seen = seen_accessions(db, [f["accession_no"] for f in filings])
+                filings = [f for f in filings if f["accession_no"] not in seen]
             except Exception as exc:  # noqa: BLE001 - per-ticker isolation
                 logger.warning("insider submissions failed for %s: %s", t.ticker, exc)
                 errors.append(f"{t.ticker}: {exc}")
@@ -228,7 +293,9 @@ def ingest(db: Session) -> int:
                 # Form 4s are filed under the issuer's CIK, so the symbol
                 # should match; keep it as a guard anyway.
                 rows = [r for r in rows if r["ticker"] == t.ticker]
-                count += upsert_insider_trades(db, rows)
+                filed = datetime.strptime(filing["filing_date"], "%Y-%m-%d").date()
+                count += upsert_insider_trades(db, with_filing_meta(rows, filed, filing.get("form")))
+                mark_seen(db, filing["accession_no"], "sec_edgar")
                 any_success = True
     if errors and not any_success:
         raise RuntimeError("; ".join(errors[:5]))
