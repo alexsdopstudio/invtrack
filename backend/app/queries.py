@@ -266,10 +266,23 @@ TRADING_DAYS_PER_YEAR = 252
 MIN_STATS_POINTS = 60
 
 
+def _cagr(closes: list[float], span_days: int) -> float:
+    return (closes[-1] / closes[0]) ** (365.0 / max(span_days, 1)) - 1.0
+
+
+def _max_drawdown(closes: list[float]) -> float:
+    peak, worst = closes[0], 0.0
+    for c in closes:
+        peak = max(peak, c)
+        worst = min(worst, c / peak - 1.0)
+    return worst
+
+
 def price_stats(db: Session, ticker: str) -> dict[str, Any] | None:
-    """Historical stats for the returns calculator: 1y CAGR, annualized
-    volatility, worst drawdown, ATR(14). Purely descriptive of the ingested
-    price history — never a forecast."""
+    """Historical stats for the returns calculator. The *_1y fields cover
+    the last 365 calendar days only (the stored history is several years);
+    *_full fields cover everything ingested. Purely descriptive — never a
+    forecast."""
     rows = db.execute(
         select(FactPrice.date, FactPrice.high, FactPrice.low, FactPrice.close)
         .where(FactPrice.ticker == ticker, FactPrice.close.is_not(None))
@@ -278,20 +291,17 @@ def price_stats(db: Session, ticker: str) -> dict[str, Any] | None:
     if len(rows) < MIN_STATS_POINTS:
         return None
 
-    closes = [r.close for r in rows]
-    span_days = max((rows[-1].date - rows[0].date).days, 1)
-    cagr = (closes[-1] / closes[0]) ** (365.0 / span_days) - 1.0
+    cutoff = rows[-1].date - timedelta(days=365)
+    year = [r for r in rows if r.date >= cutoff]
+    if len(year) < MIN_STATS_POINTS:
+        year = rows[-MIN_STATS_POINTS:]
+    closes_all = [r.close for r in rows]
+    closes = [r.close for r in year]
 
     log_returns = [math.log(b / a) for a, b in zip(closes, closes[1:]) if a > 0 and b > 0]
     mean = sum(log_returns) / len(log_returns)
     variance = sum((x - mean) ** 2 for x in log_returns) / max(len(log_returns) - 1, 1)
     annual_vol = math.sqrt(variance) * math.sqrt(TRADING_DAYS_PER_YEAR)
-
-    peak = closes[0]
-    max_drawdown = 0.0
-    for c in closes:
-        peak = max(peak, c)
-        max_drawdown = min(max_drawdown, c / peak - 1.0)
 
     trs = []
     for prev, r in zip(rows, rows[1:]):
@@ -300,16 +310,20 @@ def price_stats(db: Session, ticker: str) -> dict[str, Any] | None:
         trs.append(max(r.high - r.low, abs(r.high - prev.close), abs(r.low - prev.close)))
     atr_14 = sum(trs[-14:]) / min(len(trs), 14) if trs else None
 
+    full_days = (rows[-1].date - rows[0].date).days
     return {
         "ticker": ticker,
-        "cagr_1y": round(cagr, 4),
+        "cagr_1y": round(_cagr(closes, (year[-1].date - year[0].date).days), 4),
         "annual_vol": round(annual_vol, 4),
-        "max_drawdown": round(max_drawdown, 4),
+        "max_drawdown": round(_max_drawdown(closes), 4),
+        "cagr_full": round(_cagr(closes_all, full_days), 4),
+        "max_drawdown_full": round(_max_drawdown(closes_all), 4),
+        "full_years": round(full_days / 365.0, 1),
         "atr_14": round(atr_14, 4) if atr_14 is not None else None,
         "last_close": closes[-1],
         "data_points": len(closes),
-        "first_date": rows[0].date,
-        "last_date": rows[-1].date,
+        "first_date": year[0].date,
+        "last_date": year[-1].date,
     }
 
 

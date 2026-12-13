@@ -123,3 +123,40 @@ def test_mark_all_seen(db):
     detect_alerts(db, TODAY)
     assert mark_all_seen(db) == 1
     assert db.query(Alert).filter_by(seen=False).count() == 0
+
+
+def _past_cross_alert(db, direction, days_ago):
+    from app.models import Alert
+
+    db.add(Alert(ticker="NVDA", kind="score_cross", title="t", body="b",
+                 dedupe_key=f"score:NVDA:{direction}:past{days_ago}",
+                 payload={"direction": direction},
+                 created_at=datetime.combine(TODAY - timedelta(days=days_ago), time(hour=7),
+                                             tzinfo=timezone.utc)))
+    db.commit()
+
+
+def test_score_hovering_at_threshold_does_not_realert(db):
+    _watch(db)
+    _past_cross_alert(db, "up", 4)
+    for days_ago, total in ((3, 59.5), (2, 60.3), (1, 59.8), (0, 60.2)):
+        _score(db, "NVDA", total, days_ago)
+    assert [a for a in detect_alerts(db, TODAY) if a.kind == "score_cross"] == []
+
+
+def test_score_rearms_after_moving_back_past_the_band(db):
+    _watch(db)
+    _past_cross_alert(db, "up", 6)
+    for days_ago, total in ((4, 50.0), (1, 58.0), (0, 61.0)):  # fell below 55, crossed again
+        _score(db, "NVDA", total, days_ago)
+    created = [a for a in detect_alerts(db, TODAY) if a.kind == "score_cross"]
+    assert len(created) == 1 and created[0].payload["direction"] == "up"
+
+
+def test_opposite_direction_is_always_armed(db):
+    _watch(db)
+    _past_cross_alert(db, "up", 6)
+    _score(db, "NVDA", 45.0, 1)
+    _score(db, "NVDA", 38.0, 0)
+    created = [a for a in detect_alerts(db, TODAY) if a.kind == "score_cross"]
+    assert created[0].payload["direction"] == "down"

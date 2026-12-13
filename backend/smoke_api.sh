@@ -102,6 +102,7 @@ check "score history" 200 GET /api/tickers/NVDA/score-history
 jqcheck "history has daily entries with deltas" "len(d) >= 5 and d[-1]['total_delta'] is not None and 'congress' in d[-1]['contributions']"
 check "risk flags" 200 GET /api/tickers/UNH/risks
 jqcheck "UNH shows insider selling cluster" "any(f['id'] == 'insider_selling_cluster' for f in d)"
+jqcheck "planned 10b5-1 sale excluded from the flag" "any(f['id'] == 'insider_selling_cluster' and 'planned sale(s) excluded' in f['detail'] for f in d)"
 check "earnings-soon flag" 200 GET /api/tickers/NVDA/risks
 jqcheck "NVDA earnings inside 14d window flagged" "any(f['id'] == 'earnings_soon' for f in d)"
 check "signal-quality inputs in breakdown" 200 GET /api/scores/UNH

@@ -71,15 +71,43 @@ def create_idea(db: Session, setup: dict[str, Any], regime: dict[str, Any], as_o
     return idea
 
 
+REF_CLOSE_TOLERANCE = 1e-4
+
+
+def adjustment_factor(idea: Any, book: BarBook) -> float:
+    """How much the provider has re-scaled this ticker's history since the
+    idea was created: today's adjusted close of the plan's bar (last bar up to the creation
+    day) divided by
+    the close the plan was computed on (1.0 when unchanged or unknown).
+    A 2:1 split later gives 0.5; a 1% dividend gives ~0.99."""
+    plan = getattr(idea, "plan", None) or {}
+    # The unrounded close the plan was computed on (live ideas store it in
+    # plan.inputs). Without it (backtest ideas, which grade on the same
+    # series they were built from) there is nothing to correct.
+    ref = (plan.get("inputs") or {}).get("close")
+    bars = book.upto(idea.ticker, idea.created_on)
+    # the plan was computed on the last bar up to created_on
+    if not ref or not bars or bars[-1].close <= 0:
+        return 1.0
+    factor = bars[-1].close / ref
+    return 1.0 if abs(factor - 1.0) < REF_CLOSE_TOLERANCE else factor
+
+
 def grade(idea: SwingIdea, book: BarBook, as_of: date, max_holding: int, ma_mid: int,
           costs: dict[str, Any] | None = None) -> dict[str, Any]:
     """Recompute the outcome from scratch on all bars up to as_of
-    (idempotent: re-grading never drifts)."""
+    (idempotent: re-grading never drifts). Bars are split/dividend-adjusted
+    and the provider rewrites history after each event, while the plan's
+    levels were frozen in the old scale: they are rescaled by
+    adjustment_factor() first, so prices in the result (fill, exit) are in
+    today's adjusted scale and R multiples are unaffected by the rewrite."""
     costs = costs or {}
     slip = float(costs.get("slippage_pct", 0.0))
     commission = float(costs.get("commission_per_trade", 0.0))
     sign = 1 if idea.side == "long" else -1
     later = book.after(idea.ticker, idea.created_on, as_of)
+    factor = adjustment_factor(idea, book)
+    stop, target = idea.stop * factor, idea.target * factor
     base = {"status": "open", "exit_date": None, "exit_price": None, "fill_price": None,
             "fill_date": None, "r_multiple": 0.0, "mfe_r": 0.0, "mae_r": 0.0, "bars_held": 0,
             "last_price_date": idea.created_on}
@@ -87,18 +115,19 @@ def grade(idea: SwingIdea, book: BarBook, as_of: date, max_holding: int, ma_mid:
         return base
 
     first = later[0]
-    through_stop = first.open <= idea.stop if sign == 1 else first.open >= idea.stop
-    through_target = first.open >= idea.target if sign == 1 else first.open <= idea.target
+    through_stop = first.open <= stop if sign == 1 else first.open >= stop
+    through_target = first.open >= target if sign == 1 else first.open <= target
     if through_stop or through_target:
         return {**base, "status": "skipped", "fill_date": first.date, "exit_date": first.date,
                 "exit_price": first.open, "last_price_date": first.date}
 
     fill = first.open * (1 + sign * slip)  # pay up to get in
-    risk = abs(fill - idea.stop)
+    risk = abs(fill - stop)
     if risk <= 0:
         return {**base, "status": "skipped", "fill_date": first.date, "exit_date": first.date,
                 "exit_price": first.open, "last_price_date": first.date}
-    commission_ps = (2 * commission / idea.shares) if idea.shares else 0.0
+    # per-share commission in today's price scale (a split multiplies shares)
+    commission_ps = (2 * commission / idea.shares) * factor if idea.shares else 0.0
 
     def move(price: float) -> float:  # gross excursion in R
         return sign * (price - fill) / risk
@@ -118,19 +147,19 @@ def grade(idea: SwingIdea, book: BarBook, as_of: date, max_holding: int, ma_mid:
         favorable = bar.high if sign == 1 else bar.low
         adverse = bar.low if sign == 1 else bar.high
         # on the fill bar the open is the entry itself, already checked above
-        stop_hit_open = held > 1 and ((bar.open <= idea.stop) if sign == 1 else (bar.open >= idea.stop))
-        stop_hit = (adverse <= idea.stop) if sign == 1 else (adverse >= idea.stop)
-        target_open = held > 1 and ((bar.open >= idea.target) if sign == 1 else (bar.open <= idea.target))
-        target_hit = (favorable >= idea.target) if sign == 1 else (favorable <= idea.target)
+        stop_hit_open = held > 1 and ((bar.open <= stop) if sign == 1 else (bar.open >= stop))
+        stop_hit = (adverse <= stop) if sign == 1 else (adverse >= stop)
+        target_open = held > 1 and ((bar.open >= target) if sign == 1 else (bar.open <= target))
+        target_hit = (favorable >= target) if sign == 1 else (favorable <= target)
 
         if stop_hit_open:
             exit_status, exit_price = "stop", bar.open
         elif stop_hit:
-            exit_status, exit_price = "stop", idea.stop
+            exit_status, exit_price = "stop", stop
         elif target_open:
             exit_status, exit_price = "target", bar.open
         elif target_hit:
-            exit_status, exit_price = "target", idea.target
+            exit_status, exit_price = "target", target
         else:
             exit_status = exit_price = None
 

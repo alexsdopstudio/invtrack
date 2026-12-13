@@ -19,6 +19,27 @@ logger = logging.getLogger(__name__)
 LOOKBACK_DAYS = 7  # only alert on events ingested/disclosed recently
 SCORE_BULLISH = 60.0
 SCORE_BEARISH = 40.0
+# A score hovering at a threshold (59.9 -> 60.1 -> 59.8 -> 60.2) must not
+# alert every day: after a crossing alert, the same direction re-arms only
+# once the score has moved this many points back past the threshold.
+SCORE_HYSTERESIS = 5.0
+
+
+def _cross_armed(db: Session, ticker: str, direction: str) -> bool:
+    from sqlalchemy import func
+
+    last = db.scalars(
+        select(Alert).where(Alert.ticker == ticker, Alert.kind == "score_cross")
+        .order_by(Alert.created_at.desc()).limit(1)
+    ).first()
+    if last is None or (last.payload or {}).get("direction") != direction:
+        return True
+    since = select(Score.total).where(Score.ticker == ticker, Score.computed_at > last.created_at)
+    if direction == "up":
+        low = db.scalar(select(func.min(since.subquery().c.total)))
+        return low is not None and low < SCORE_BULLISH - SCORE_HYSTERESIS
+    high = db.scalar(select(func.max(since.subquery().c.total)))
+    return high is not None and high > SCORE_BEARISH + SCORE_HYSTERESIS
 
 
 def _fmt_amount(low: float | None, high: float | None) -> str:
@@ -116,7 +137,7 @@ def detect_alerts(db: Session, today: date | None = None) -> list[Alert]:
             direction, label = "up", f"crossed above {SCORE_BULLISH:.0f} (leaning bullish)"
         elif previous.total > SCORE_BEARISH >= latest.total:
             direction, label = "down", f"crossed below {SCORE_BEARISH:.0f} (leaning bearish)"
-        if direction is None:
+        if direction is None or not _cross_armed(db, ticker, direction):
             continue
         _add(
             db, existing, created,

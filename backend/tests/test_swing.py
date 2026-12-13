@@ -372,3 +372,42 @@ def test_portfolio_limits_refuse_stacked_risk():
     assert portfolio_refusal(setup, two, sectors, c)[0] == "portfolio_full"  # 300 > 2.5% of 10k
     tech = [SimpleNamespace(ticker="B", risk_amount=50.0)]
     assert portfolio_refusal(setup, tech, sectors, c)[0] == "sector_full"
+
+
+def _rescaled(book, factor):
+    from dataclasses import replace
+
+    return BarBook({t: [replace(b, open=b.open * factor, high=b.high * factor, low=b.low * factor,
+                                close=b.close * factor) for b in bars]
+                    for t, bars in book._bars.items()})
+
+
+def _live_idea():
+    idea = make_idea()
+    idea.plan = {"inputs": {"close": 100.0}}  # live ideas store the plan's close
+    return idea
+
+
+def test_grading_survives_a_split_rewrite_of_history():
+    idea = _live_idea()
+    before = ideas.grade(idea, book_after([102, 105, 109]), date(2026, 7, 1), 20, 50)
+    # provider re-adjusts the whole series after a 2:1 split
+    after = ideas.grade(idea, _rescaled(book_after([102, 105, 109]), 0.5), date(2026, 7, 1), 20, 50)
+    assert before["status"] == after["status"] == "target"
+    assert after["r_multiple"] == before["r_multiple"] == 2.0
+    assert after["exit_price"] == before["exit_price"] / 2  # reported in today's scale
+
+
+def test_grading_unaffected_by_dividend_readjustment():
+    idea = _live_idea()
+    g = ideas.grade(idea, _rescaled(book_after([101, 102, 103, 104]), 0.99), date(2026, 7, 1), 20, 50)
+    ref = ideas.grade(idea, book_after([101, 102, 103, 104]), date(2026, 7, 1), 20, 50)
+    assert g["status"] == ref["status"] == "open"
+    assert abs(g["r_multiple"] - ref["r_multiple"]) < 1e-9
+
+
+def test_adjustment_factor_uses_plan_close_and_ignores_rounding():
+    idea = make_idea(entry=100.0)
+    idea.plan = {"inputs": {"close": 100.00004}}
+    assert ideas.adjustment_factor(idea, book_after([101])) == 1.0
+    assert abs(ideas.adjustment_factor(idea, _rescaled(book_after([101]), 0.5)) - 0.5) < 1e-6

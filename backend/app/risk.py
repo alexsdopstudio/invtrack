@@ -25,7 +25,16 @@ def risk_flags(db: Session, ticker: str, today: date | None = None) -> list[dict
     window_start = today - timedelta(days=WINDOW_DAYS)
     flags: list[dict[str, Any]] = []
 
-    # Insider selling cluster: >=2 distinct insiders net selling in the window
+    # Insider selling cluster: discretionary (non-10b5-1) sales by several
+    # insiders, above the same size floors the swing layer uses. Pre-planned
+    # sales carry no timing information and are excluded, as in the score.
+    # Insider selling is a weak signal on its own (taxes, diversification):
+    # "warning" by default, "serious" only when many insiders sell at once.
+    from .config import get_scoring_config
+
+    th = ((get_scoring_config().get("swing") or {}).get("signal_thresholds") or {})
+    min_value = th.get("insider_min_sell_value", 250000)
+    min_sellers = th.get("insider_min_sellers", 2)
     insider_trades = db.scalars(
         select(FactInsiderTrade).where(
             FactInsiderTrade.ticker == ticker,
@@ -33,15 +42,19 @@ def risk_flags(db: Session, ticker: str, today: date | None = None) -> list[dict
             FactInsiderTrade.transaction_date >= window_start,
         )
     ).all()
-    sellers = {t.insider_name for t in insider_trades if t.code == "S" and t.insider_name}
-    sell_dollars = sum(t.value or 0 for t in insider_trades if t.code == "S")
+    insider_trades = [t for t in insider_trades if t.filing_date is None or t.filing_date <= today]
+    discretionary = [t for t in insider_trades if t.code == "S" and not t.is_10b5_1]
+    planned = sum(1 for t in insider_trades if t.code == "S" and t.is_10b5_1)
+    sellers = {t.insider_name for t in discretionary if t.insider_name}
+    sell_dollars = sum(t.value or 0 for t in discretionary)
     buy_dollars = sum(t.value or 0 for t in insider_trades if t.code == "P")
-    if len(sellers) >= 2 and sell_dollars > buy_dollars:
+    if len(sellers) >= min_sellers and sell_dollars > buy_dollars and sell_dollars >= min_value:
         flags.append(_flag(
-            "insider_selling_cluster", "serious",
+            "insider_selling_cluster", "serious" if len(sellers) >= 3 else "warning",
             "Insider selling cluster",
-            f"{len(sellers)} insiders sold a net ${sell_dollars - buy_dollars:,.0f} "
-            f"in the last {WINDOW_DAYS} days (Form 4).",
+            f"{len(sellers)} insiders sold a net ${sell_dollars - buy_dollars:,.0f} outside "
+            f"pre-planned 10b5-1 programs in the last {WINDOW_DAYS} days (Form 4)"
+            + (f"; {planned} planned sale(s) excluded." if planned else "."),
         ))
 
     # Congressional net selling in the window

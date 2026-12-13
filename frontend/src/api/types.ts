@@ -116,9 +116,12 @@ export interface IdeaRow {
 
 export interface PriceStats {
   ticker: string;
-  cagr_1y: number;
-  annual_vol: number;
-  max_drawdown: number;
+  cagr_1y: number; // last 365 days
+  annual_vol: number; // last 365 days
+  max_drawdown: number; // last 365 days
+  cagr_full: number; // whole ingested history
+  max_drawdown_full: number;
+  full_years: number;
   atr_14: number | null;
   last_close: number;
   data_points: number;

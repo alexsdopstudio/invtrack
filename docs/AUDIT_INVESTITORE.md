@@ -116,7 +116,9 @@ Sui dati veri, il Congresso dà quasi sempre ~50. CSCO ha 1 acquisto da ~$8k e i
 
 ## C. Bug che falsano i numeri
 
-### C1. Esiti delle idee sbagliati dopo split e dividendi — `swing/ideas.py:173` (`update_outcomes`)
+> ✅ = corretto (commit successivo all'audit), con test dedicati.
+
+### ✅ C1. Esiti delle idee sbagliati dopo split e dividendi — `swing/ideas.py:173` (`update_outcomes`)
 - **Il meccanismo:** le idee aperte vengono rivalutate da capo ogni giorno, su prezzi **aggiustati** che il fornitore riscrive dopo ogni dividendo o split, mentre ingresso, stop e target restano salvati nella scala vecchia.
 - **Effetto, verificato con una simulazione sul codice vero (`grade`):**
   - Split 2:1 durante l'idea → l'idea diventa `skipped` e **sparisce dalle statistiche**.
@@ -124,17 +126,17 @@ Sui dati veri, il Congresso dà quasi sempre ~50. CSCO ha 1 acquisto da ~$8k e i
 - **Cosa non tocca:** il backtest, perché usa una serie sola e coerente.
 - **Correzione:** salvare il fattore di aggiustamento all'ingresso, oppure valutare l'idea su prezzi non aggiustati.
 
-### C2. Il "rendimento 1 anno" del calcolatore è a 5 anni — `queries.py:283`, `ReturnsCalculator.tsx:30`
+### ✅ C2. Il "rendimento 1 anno" del calcolatore è a 5 anni — `queries.py:283`, `ReturnsCalculator.tsx:30`
 - **Il bug:** `cagr_1y` è calcolato su **tutto** lo storico salvato. Da quando lo storico è passato a 5 anni (`prices.history_years`) è un CAGR a 5 anni, mostrato come "past year's trend". Lo stesso vale per il max drawdown.
 - **Il difetto di fondo:** lo scenario base estrapola il rendimento passato ("repeated"). Per un investitore è un errore classico: chi è salito di più mostra la proiezione più ricca.
 
-### C3. Il risk flag "Insider selling cluster (serious)" conta le vendite programmate — `risk.py:36-39`
+### ✅ C3. Il risk flag "Insider selling cluster (serious)" conta le vendite programmate — `risk.py:36-39`
 Lo score esclude le vendite 10b5-1, il flag no, e non ha soglie di importo. CSCO ha 52 vendite, tutte programmate, e riceve comunque il flag "serio". In pratica quasi ogni mega cap è sempre "serious", e gli alert diventano rumore: oggi 4 dei 15 alert sono questi risk flag.
 
-### C4. Gli alert sulla soglia 60 scattano a ripetizione — `alerts.py:114-118`
+### ✅ C4. Gli alert sulla soglia 60 scattano a ripetizione — `alerts.py:114-118`
 Gli alert scattano quando lo score attraversa 60 o 40, senza margine di tolleranza: 59,9 → 60,1 → 59,8 → 60,2 genera un alert al giorno. La mediana dei titoli è proprio **60,03**.
 
-### C5. (Minore) La copertura dei contratti nel backtest è falsa — `swing/setups.py` (`Context.since`)
+### ✅ C5. (Minore) La copertura dei contratti nel backtest è falsa — `swing/setups.py` (`Context.since`)
 - **Causa:** "dati disponibili da" usa la prima data di inizio dei contratti (2020), ma i contratti vengono scaricati solo per le assegnazioni dell'ultimo anno. Così 2022–2025 risultano "coperti, nessun contratto" invece che "mancanti".
 - **Effetto:** la tabella di copertura mostra 1,0 per i contratti in tutti gli anni. Non cambia i trade (un voto neutro non conta), ma il report mente.
 

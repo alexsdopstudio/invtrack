@@ -5,10 +5,12 @@ function money(v: number): string {
   return v.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 }
 
-// "Given a budget and a timeframe, what could this become?" — three scenarios
-// extrapolated from the stock's own ingested price history (lognormal
-// compounding of last-year CAGR ± volatility). Explicitly NOT a forecast:
-// the point is to make the range of outcomes and the downside tangible.
+// "Given a budget and a timeframe, what could this become?" The base case does
+// NOT extrapolate the stock's own past return (the classic mistake: whatever
+// rose most shows the richest projection). It assumes the stock merely grows
+// like the market has over the ingested history, and spreads that by the
+// stock's own volatility (lognormal, ±1 band). The stock's last year repeated
+// is shown separately, labelled as the least reliable scenario.
 export default function ReturnsCalculator({
   stats,
   bench,
@@ -27,17 +29,22 @@ export default function ReturnsCalculator({
     );
   }
 
-  const mu = Math.log(1 + stats.cagr_1y);
+  const marketRate = bench ? bench.cagr_full : 0;
+  const mu = Math.log(1 + marketRate);
   const sigma = stats.annual_vol;
   const base = budget * Math.exp(mu * years);
   const low = budget * Math.exp(mu * years - sigma * Math.sqrt(years));
   const high = budget * Math.exp(mu * years + sigma * Math.sqrt(years));
+  const extrapolated = budget * Math.exp(Math.log(1 + stats.cagr_1y) * years);
   const drawdownValue = budget * (1 + stats.max_drawdown);
+  const baseSub = bench
+    ? `grows like the market (${bench.ticker} ${(marketRate * 100).toFixed(1)}%/yr over ${bench.full_years}y)`
+    : "no growth assumed (benchmark history missing)";
 
   const scenarios: { label: string; sub: string; value: number; color: string }[] = [
-    { label: "Pessimistic", sub: "past year repeated, minus one volatility band", value: low, color: "var(--div-neg)" },
-    { label: "Base", sub: `past year’s trend (${(stats.cagr_1y * 100).toFixed(1)}%/yr) repeated`, value: base, color: "var(--baseline)" },
-    { label: "Optimistic", sub: "past year repeated, plus one volatility band", value: high, color: "var(--div-pos)" },
+    { label: "Pessimistic", sub: "base minus one band of this stock’s volatility", value: low, color: "var(--div-neg)" },
+    { label: "Base", sub: baseSub, value: base, color: "var(--baseline)" },
+    { label: "Optimistic", sub: "base plus one band of this stock’s volatility", value: high, color: "var(--div-pos)" },
   ];
 
   return (
@@ -86,14 +93,18 @@ export default function ReturnsCalculator({
         ))}
       </div>
 
+      <div className="rounded-md border border-hairline p-3 text-sm text-ink-2">
+        <span className="font-medium text-ink">If this stock’s last year repeated</span> (
+        {(stats.cagr_1y * 100).toFixed(1)}%/yr):{" "}
+        <span className="tnum font-medium text-ink">{money(extrapolated)}</span> — the least reliable
+        scenario: past returns of a single stock are a poor guide to its future ones.
+      </div>
+
       {bench && (
         <div className="rounded-md border border-hairline p-3 text-sm text-ink-2">
-          <span className="font-medium text-ink">Market check:</span> the same{" "}
-          <span className="tnum">{money(budget)}</span> in the whole market ({bench.ticker}, past
-          year’s {(bench.cagr_1y * 100).toFixed(1)}%/yr repeated) would be{" "}
-          <span className="tnum font-medium text-ink">
-            {money(budget * Math.exp(Math.log(1 + bench.cagr_1y) * years))}
-          </span>
+          <span className="font-medium text-ink">Market check:</span> over the past year this stock
+          returned {(stats.cagr_1y * 100).toFixed(1)}% vs {(bench.cagr_1y * 100).toFixed(1)}% for{" "}
+          {bench.ticker}
           {stats.cagr_1y < bench.cagr_1y ? (
             <>
               {" "}
@@ -116,16 +127,17 @@ export default function ReturnsCalculator({
         <span className="font-medium text-ink">Stomach check:</span> at the worst point of the last
         12 months this stock was down {(stats.max_drawdown * 100).toFixed(0)}% from its peak — your{" "}
         <span className="tnum">{money(budget)}</span> could have been worth{" "}
-        <span className="tnum font-medium text-ink">{money(drawdownValue)}</span> on the way. Only
-        invest what you can watch drop that far without selling in panic.
+        <span className="tnum font-medium text-ink">{money(drawdownValue)}</span> on the way. Over the
+        full {stats.full_years} years on record the worst fall was{" "}
+        {(stats.max_drawdown_full * 100).toFixed(0)}%. Only invest what you can watch drop that far
+        without selling in panic.
       </div>
 
       <p className="text-xs text-muted">
-        Based purely on this stock’s last {stats.data_points} trading days (through {stats.last_date}
-        ): {(stats.cagr_1y * 100).toFixed(1)}%/yr trend, {(stats.annual_vol * 100).toFixed(0)}%
-        annualized volatility. This is an <span className="font-medium">illustration of historical
-        volatility, not a forecast</span> — extrapolating past returns is exactly the mistake this
-        panel exists to make visible. Not financial advice.
+        Volatility from this stock’s last {stats.data_points} trading days (through {stats.last_date}):{" "}
+        {(stats.annual_vol * 100).toFixed(0)}% annualized. The range shows how widely outcomes spread
+        for a stock this volatile even if it only keeps pace with the market — an{" "}
+        <span className="font-medium">illustration, not a forecast</span>. Not financial advice.
       </p>
     </div>
   );

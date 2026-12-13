@@ -70,3 +70,16 @@ def test_contracts_missing_when_never_ingested(db):
     sectors = sector_strength(book, c, END)
     s = evaluate("AAA", book, ctx, c, END, regime(book, c, END, sectors), sectors)
     assert "contracts" in s["missing"]
+
+
+def test_contract_coverage_starts_at_the_ingest_window_not_the_oldest_award(db):
+    from datetime import date, timedelta
+
+    from app.models import FactContract
+    from app.swing.setups import Context
+
+    db.add(FactContract(award_id="old", ticker="LMT", amount=1e6, start_date=date(2020, 8, 26)))
+    db.commit()
+    since = Context.load(db, ["LMT"]).since["contracts"]
+    assert since > date(2024, 1, 1)
+    assert abs((date.today() - timedelta(days=365) - since).days) <= 1

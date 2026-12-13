@@ -86,11 +86,19 @@ class Context:
         for key, col in (("insider", FactInsiderTrade.transaction_date),
                          ("congress", func.coalesce(FactCongressTrade.disclosure_date,
                                                     FactCongressTrade.transaction_date)),
-                         ("filings", FactFiling.filing_date),
-                         ("contracts", FactContract.start_date)):
+                         ("filings", FactFiling.filing_date)):
             first = db.scalar(select(func.min(col)))
             if first is not None:
                 ctx.since[key] = first
+        # Contracts are fetched by award activity in the last `ingest_days`
+        # before each run, so coverage starts there — not at the oldest start
+        # date found (multi-year contracts begun in 2020 show up in a 2026 run).
+        first_run = db.scalar(select(func.min(FactContract.ingested_at)))
+        if first_run is not None:
+            from ..config import get_scoring_config
+
+            days = ((get_scoring_config().get("swing") or {}).get("contracts") or {}).get("ingest_days", 365)
+            ctx.since["contracts"] = first_run.date() - timedelta(days=days)
         for c in db.scalars(select(FactContract).where(FactContract.ticker.in_(ts))):
             ctx.contracts.setdefault(c.ticker, []).append(c)
         return ctx

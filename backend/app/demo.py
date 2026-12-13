@@ -171,6 +171,10 @@ def seed_demo(db: Session) -> dict[str, int]:
             # (plan_sale_discount), still visible in the trades table.
             insider("0000000000-25-000005", "UNH", "0000731766", "Novak Example", "CEO", True, 18, "S", 8000, 480.0, plan=True),
             insider("0000000000-25-000006", "UNH", "0000731766", "Patel Example", None, False, 10, "S", 3000, 465.0),
+            # more discretionary sellers: the risk flag needs >= 2 outside 10b5-1
+            # plans, and 3+ makes it "serious" (which also raises an alert)
+            insider("0000000000-25-000010", "UNH", "0000731766", "Lopez Example", None, False, 8, "S", 2000, 470.0),
+            insider("0000000000-25-000011", "UNH", "0000731766", "Gray Example", None, False, 6, "S", 1000, 468.0),
             # CRWD cluster: three distinct open-market buyers inside 30 days —
             # what the market-wide Form 4 scan surfaces on the Insider Radar.
             insider("0000000000-25-000007", "CRWD", "0001535527", "Ito Example", "CEO", True, 16, "P", 2000, 310.0),

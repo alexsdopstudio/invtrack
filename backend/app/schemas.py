@@ -151,9 +151,12 @@ class InsiderIdeaRow(BaseModel):
 
 class PriceStats(BaseModel):
     ticker: str
-    cagr_1y: float
-    annual_vol: float
-    max_drawdown: float
+    cagr_1y: float  # last 365 days
+    annual_vol: float  # last 365 days
+    max_drawdown: float  # last 365 days
+    cagr_full: float  # whole ingested history (full_years)
+    max_drawdown_full: float
+    full_years: float
     atr_14: float | None
     last_close: float
     data_points: int

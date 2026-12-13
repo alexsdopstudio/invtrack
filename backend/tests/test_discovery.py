@@ -109,3 +109,22 @@ def test_discovery_skips_funds_not_in_sec_company_list(db):
     add_trade(db, "PLTR", "buy", 5, 1001, 15000)
     add_trade(db, "IEF", "buy", 5, 500001, 1000000)  # Treasury ETF: not a company
     assert discovered_tickers(db) == ["PLTR"]
+
+
+def test_price_stats_1y_fields_ignore_older_history(db):
+    # 3 years: flat for 2 years at 100, then doubles over the last year.
+    closes = [100.0] * 730 + [100.0 * (2 ** (i / 364)) for i in range(365)]
+    _add_prices(db, "NVDA", closes)
+    stats = price_stats(db, "NVDA")
+    assert abs(stats["cagr_1y"] - 1.0) < 0.02          # the last year doubled
+    assert 0.2 < stats["cagr_full"] < 0.3              # ~26%/yr over 3 years
+    assert stats["full_years"] == 3.0
+    assert stats["data_points"] <= 366
+
+
+def test_price_stats_1y_drawdown_vs_full(db):
+    closes = [100.0] * 100 + [40.0] * 100 + [60.0] * 400   # crash > 1 year ago
+    _add_prices(db, "NVDA", closes)
+    stats = price_stats(db, "NVDA")
+    assert stats["max_drawdown"] == 0.0
+    assert stats["max_drawdown_full"] == -0.6
