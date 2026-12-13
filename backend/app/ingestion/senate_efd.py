@@ -111,7 +111,11 @@ def search_ptr_filings(client: httpx.Client, token: str, since: date) -> list[di
                 "last_name": "",
                 "csrfmiddlewaretoken": token,
             },
-            headers={"Referer": SEARCH_HOME, "X-CSRFToken": token},
+            headers={
+                "Referer": SEARCH_HOME,
+                "X-CSRFToken": token,
+                "X-Requested-With": "XMLHttpRequest",
+            },
         )
         resp.raise_for_status()
         payload = resp.json()

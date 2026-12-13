@@ -126,8 +126,11 @@ def fetch_chamber_rows(client: httpx.Client, chamber: str, url: str) -> list[dic
     return parse_stock_watcher_rows(payload, chamber)
 
 
-def fetch_senate_rows(client: httpx.Client) -> list[dict[str, Any]]:
-    return parse_stock_watcher_rows(senate_efd.fetch_rows(client), "senate")
+def fetch_senate_rows(_client: httpx.Client) -> list[dict[str, Any]]:
+    # efdsearch.senate.gov 403s the SEC email User-Agent: use its own
+    # browser-like client instead of the shared one.
+    with http.browser_client() as senate_client:
+        return parse_stock_watcher_rows(senate_efd.fetch_rows(senate_client), "senate")
 
 
 def fetch_house_rows(client: httpx.Client) -> list[dict[str, Any]]:
