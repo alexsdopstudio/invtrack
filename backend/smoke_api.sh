@@ -96,7 +96,7 @@ check "no report yet -> 404" 404 GET /api/analysis/NVDA
 
 echo "--- alerts, history & risks ---"
 check "alerts feed" 200 GET /api/alerts
-jqcheck "demo alerts present with kinds" "len(d) >= 3 and all(r['kind'] in ('congress_trade','insider_trade','score_cross','risk_flag') for r in d)"
+jqcheck "demo alerts present with kinds" "len(d) >= 3 and all(r['kind'] in ('congress_trade','insider_trade','score_cross','risk_flag','swing_idea') for r in d)"
 jqcheck "serious risk flags alert too" "any(r['kind'] == 'risk_flag' for r in d)"
 check "score history" 200 GET /api/tickers/NVDA/score-history
 jqcheck "history has daily entries with deltas" "len(d) >= 5 and d[-1]['total_delta'] is not None and 'congress' in d[-1]['contributions']"
@@ -121,6 +121,25 @@ jqcheck "track record vs benchmark with bands" "d['benchmark'] == 'SPY' and len(
 jqcheck "bullish band measured" "[b for b in d['bands'] if b['band']=='bullish'][0]['horizons']['90']['n'] > 0"
 check "politician leaderboard" 200 GET /api/politicians
 jqcheck "members ranked, skill weights present" "d[0]['mean_excess'] is not None and any(p['weight'] != 1.0 for p in d)"
+
+echo "--- swing ---"
+check "swing brief" 200 GET /api/swing/brief
+jqcheck "regime classified with sourced signals" "d['regime']['regime'] in ('favorable','neutral','defensive','unknown') and len(d['regime']['signals']) == 5 and all(s['source'] for s in d['regime']['signals'])"
+jqcheck "sector ETFs ranked" "sum(1 for s in d['sectors'] if s['rank']) >= 3 and any(s['status']=='leading' for s in d['sectors'])"
+jqcheck "every setup explains its status" "len(d['setups']) >= 3 and all(s['status']=='idea' or s['reason'] for s in d['setups'])"
+jqcheck "brief rendered as markdown" "d['markdown'].startswith('# Swing brief')"
+check "swing brief markdown" 200 GET /api/swing/brief.md
+check "swing ideas (replayed history)" 200 GET "/api/swing/ideas?status=closed"
+jqcheck "closed ideas graded in R with full plan" "len(d) >= 5 and all(i['outcome']['r_multiple'] is not None and i['stop'] and i['shares'] >= 1 and len(i['signals']) == 5 for i in d)"
+jqcheck "plans carry sizing provenance" "all('risk_budget' in i['plan']['sizing'] for i in d)"
+IDEA=$(python3 -c "import json; print(json.load(open('/tmp/last_body'))[0]['id'])")
+check "swing idea detail" 200 GET /api/swing/ideas/$IDEA
+check "unknown idea" 404 GET /api/swing/ideas/999999
+check "bad status filter" 400 GET "/api/swing/ideas?status=nope"
+check "swing review" 200 GET /api/swing/review
+jqcheck "review in R multiples by side and category" "d['overall']['n'] >= 5 and d['overall']['avg_r'] is not None and 'long' in d['by_side'] and 'insider' in d['by_category']"
+check "swing run is idempotent" 200 POST /api/swing/run
+jqcheck "no duplicate ideas on rerun" "d['created'] == []"
 
 echo "--- ingest ---"
 check "unknown source" 404 POST /api/ingest/nonsense

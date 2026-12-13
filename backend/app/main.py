@@ -13,14 +13,16 @@ from .routers import (
     ingest,
     scores,
     screener,
+    swing,
     tickers,
     trackrecord,
     watchlist,
 )
 
 DISCLAIMER = (
-    "InvTrack is a personal research aid, not financial advice. It never issues "
-    "buy/sell recommendations. Congressional trading disclosures are legally "
+    "InvTrack is a personal research aid, not financial advice. Swing trade "
+    "plans are mechanical outputs of rules you configure in scoring.yaml, not "
+    "recommendations. Congressional trading disclosures are legally "
     "delayed by up to 45 days (STOCK Act) and all signals are lagging; verify "
     "important signals against the official sources (efdsearch.senate.gov, "
     "disclosures-clerk.house.gov, sec.gov) before acting on them."
@@ -50,6 +52,7 @@ app.include_router(analysis.router)
 app.include_router(tickers.router)
 app.include_router(scores.router)
 app.include_router(trackrecord.router)
+app.include_router(swing.router)
 app.include_router(ingest.router)
 
 

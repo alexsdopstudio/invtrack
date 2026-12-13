@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Personal stock-research dashboard: aggregates **free public data** (official senate EFD disclosures, SEC EDGAR Form 4 insider trades, yfinance fundamentals/prices) into a composite 0–100 score with full provenance, plus a quantitative screener and an opt-in paid Claude 10-K analysis. Core product rules: **never give buy/sell advice** (persistent disclaimer everywhere), **every number must be explainable** (per-component breakdowns, raw payloads stored, data timestamps), and **everything except the AI analysis stays free/keyless**.
+Personal stock-research dashboard: aggregates **free public data** (official senate EFD disclosures, SEC EDGAR Form 4 insider trades, yfinance fundamentals/prices) into a composite 0–100 score with full provenance, plus a quantitative screener, a swing-trading desk (regime → sectors → setups → rule-based trade plans with graded outcomes), and an opt-in paid Claude 10-K analysis. Core product rules: **no discretionary buy/sell advice** — swing plans are mechanical outputs of user-configured rules in `scoring.yaml`, framed that way (persistent disclaimer everywhere), **every number must be explainable** (per-component breakdowns, raw payloads stored, data timestamps), and **everything except the AI analysis stays free/keyless**.
 
 ## Commands
 
@@ -18,7 +18,7 @@ cd backend
 .venv/bin/python -m app.cli ingest all      # live ingestion (also: tickers|congress|insider|fundamentals|prices), then rescores
 .venv/bin/uvicorn app.main:app --reload --port 8000
 .venv/bin/alembic revision --autogenerate -m "..." && .venv/bin/alembic upgrade head
-bash smoke_api.sh                           # ~55 checks against a running, demo-seeded server on :8000
+bash smoke_api.sh                           # ~95 checks against a running, demo-seeded server on :8000
 
 # Frontend (Vite + React + TS + Tailwind v4)
 cd frontend
@@ -42,6 +42,7 @@ Data flows bronze→gold: ingestion writes fact tables (each row keeps its `raw`
 - **Scoring** (`scoring/`): three components (fundamentals/congress/insider) each return `{score 0-100, source, data_as_of, inputs}` or `None`. `engine.compute_breakdown()` renormalizes weights across available components — a missing source is marked `"missing"` in the stored breakdown, **never a silent zero**. All weights/thresholds live in `backend/scoring.yaml` (also the `screener:` section) — deliberately user-tunable; don't hardcode.
 - **Screener** (`screener.py`): 7 pass/fail criteria; missing data = status `"unknown"`, never a silent verdict. Same principle as scoring.
 - **AI analysis** (`analysis/`): opt-in via `ANTHROPIC_API_KEY` (empty = feature disabled, 400 with setup hint). Fetches 10-K Items 1/1A/7 from EDGAR, single streamed Claude call (default `claude-opus-4-8`, adaptive thinking, no sampling params). Deliberately no RAG/vector DB. The model must never compute financial numbers — that's the structured pipeline's job. Reports cached per accession number in `ai_report`.
+- **Swing layer** (`swing/`): `bars.BarBook` loads daily bars once and serves them *up to a date* — every swing computation is point-in-time so `service.replay()` (used by the demo seed and `cli swing-replay`) never peeks ahead. `market.py` = regime (5 voting signals on the benchmark) + sector-ETF relative strength; `setups.py` = trend gate, per-category pro/con signals (each with source + as_of; missing = `direction: None`, never counted), refusal reasons, `build_plan` sizing; `ideas.py` = `swing_idea`/`swing_idea_outcome` persistence, conservative bar-by-bar grading in R, review metrics; `service.py` = `run_daily` (hooked after ingest via `run_daily_safe`, failure-isolated) and the brief (JSON + markdown). All rules under `swing:` in `scoring.yaml`. Sector ETFs are ingested by `ingestion/prices.py` from that config.
 - **Read models** (`queries.py`): dashboard/ideas/stats queries are CTE-based SQLAlchemy (project preference). Must stay portable across SQLite and Postgres — no dialect-specific SQL outside the `JsonCol` variant in `models.py`.
 
 ### Data source reality (July 2026)

@@ -272,3 +272,162 @@ class IngestionRunOut(BaseModel):
 
 class IngestRequest(BaseModel):
     sources: list[str] | None = None
+
+
+# --- swing layer -------------------------------------------------------------
+
+
+class RegimeSignal(BaseModel):
+    id: str
+    label: str
+    direction: int | None  # +1 supportive, -1 hostile, 0 neutral, None missing
+    value: float | None
+    detail: str
+    source: str
+    as_of: str | None
+
+
+class RegimeOut(BaseModel):
+    as_of: str | None
+    benchmark: str
+    regime: str  # favorable | neutral | defensive | unknown
+    points: int
+    max_points: int
+    signals: list[RegimeSignal]
+    policy: dict[str, float]
+    thresholds: dict[str, int]
+
+
+class SectorRow(BaseModel):
+    sector: str
+    etf: str
+    status: str  # leading | neutral | lagging | missing
+    rank: int | None
+    rs: float | None
+    excess_fast: float | None
+    excess_slow: float | None
+    return_slow: float | None
+    above_ma50: bool | None
+    as_of: str | None
+
+
+class SwingSignal(BaseModel):
+    category: str  # technical | sector | insider | congress | fundamentals
+    direction: int | None
+    stance: str | None = None  # pro | con | neutral | None (missing)
+    label: str
+    detail: str
+    value: float | None = None
+    source: str
+    as_of: str | None
+
+
+class SwingWarning(BaseModel):
+    id: str
+    label: str
+    detail: str
+    source: str
+
+
+class SwingOutcomeOut(BaseModel):
+    status: str  # open | target | stop | invalidated | expired
+    exit_date: date | None
+    exit_price: float | None
+    r_multiple: float | None
+    mfe_r: float | None
+    mae_r: float | None
+    bars_held: int
+    last_price_date: date | None
+
+
+class SwingIdeaOut(BaseModel):
+    id: int
+    created_on: date
+    ticker: str
+    side: str
+    regime: str
+    entry: float
+    stop: float
+    target: float
+    risk_per_share: float
+    shares: int
+    risk_amount: float
+    position_value: float
+    reward_risk: float
+    invalidation: str
+    signals: list[SwingSignal]
+    warnings: list[SwingWarning]
+    missing: list[str]
+    plan: dict[str, Any]
+    outcome: SwingOutcomeOut | None
+
+
+class SwingSetup(BaseModel):
+    ticker: str
+    as_of: str | None
+    status: str  # idea | already_open | no_trend | weak_support | regime_blocked | ...
+    side: str | None
+    reason: str | None = None
+    signals: list[SwingSignal] = []
+    warnings: list[SwingWarning] = []
+    missing: list[str] = []
+    support: int | None = None
+    against: int | None = None
+    net_support: int | None = None
+
+
+class SwingEvent(BaseModel):
+    date: date
+    ticker: str
+    kind: str
+    label: str
+    source: str
+
+
+class SwingStats(BaseModel):
+    n: int
+    hit_rate: float | None
+    avg_r: float | None
+    total_r: float | None
+
+
+class SwingOverall(SwingStats):
+    avg_win_r: float | None
+    avg_loss_r: float | None
+    worst_mae_r: float | None
+
+
+class SwingCategoryStats(BaseModel):
+    supported: SwingStats
+    not_supported: SwingStats
+
+
+class SwingReview(BaseModel):
+    since: date | None
+    overall: SwingOverall
+    by_side: dict[str, SwingStats]
+    by_regime: dict[str, SwingStats]
+    by_exit: dict[str, SwingStats]
+    by_category: dict[str, SwingCategoryStats]
+    has_open_ideas: bool
+
+
+class SwingBrief(BaseModel):
+    as_of: date
+    regime: RegimeOut
+    sectors: list[SectorRow]
+    events: list[SwingEvent]
+    new_ideas: list[SwingIdeaOut]
+    open_ideas: list[SwingIdeaOut]
+    recently_closed: list[SwingIdeaOut]
+    setups: list[SwingSetup]
+    review: SwingReview
+    rules: dict[str, float]
+    markdown: str
+
+
+class SwingRunOut(BaseModel):
+    as_of: date
+    regime: str
+    created: list[int]
+    closed: list[int]

@@ -108,3 +108,62 @@ fundamentals:
     min_days_apart: 60
     min_delta: 0.02
     bonus: 10
+
+swing:
+  # Swing-trading layer (days-to-weeks, long and short). A funnel:
+  # market regime -> sector relative strength -> per-ticker setup -> trade
+  # plan. Every level is computed mechanically from the rules below and the
+  # ingested end-of-day prices — tune them, they are yours.
+  account_size: 10000          # in your currency; drives position sizing
+  risk_per_trade_pct: 0.01     # 1% of the account lost if the stop is hit
+  # Shorts have unbounded risk: smaller size, tighter position cap, and they
+  # skip upcoming earnings by default.
+  short_risk_multiplier: 0.5
+  max_position_pct: 0.25       # long position value cap, share of account
+  max_position_pct_short: 0.10
+  atr_period: 14
+  stop_atr_multiple: 2.0       # stop = entry -/+ 2 x ATR
+  target_r_multiple: 2.0       # target = 2R (reward/risk 2:1)
+  max_holding_days: 20         # trading days before an idea expires at the close
+  min_history: 60              # closes needed before a ticker can produce a setup
+  min_avg_dollar_volume: 5000000   # 20-day average close x volume (liquidity)
+  rs_window_bars: 63           # trading days (~3 months) of relative strength vs the benchmark
+  rs_fast_bars: 21             # ~1 month, blended 50/50 with the window above for sectors
+  ma_fast: 20
+  ma_mid: 50
+  ma_slow: 200
+  # Minimum categories (technical, sector, insider, congress, fundamentals)
+  # pointing the trade's way, net of those pointing against it.
+  min_net_support: 2
+  earnings:
+    window_days: 10            # "earnings inside the holding window" lookahead
+    avoid_long: false          # longs keep the trade but flag the event risk
+    avoid_short: true          # shorts skip it by default (gap risk)
+  regime:
+    vol_window_bars: 20        # realized volatility window in trading days (annualized)
+    vol_high_ratio: 1.3        # >1.3x its 1y median = stressed
+    vol_low_ratio: 0.9         # <0.9x = calm
+    breadth_high: 0.6          # share of sector ETFs above their 50-day MA
+    breadth_low: 0.4
+    favorable_min_points: 3    # sum of signal directions (+1/0/-1)
+    defensive_max_points: -2
+  # Risk multiplier per side and regime (0 = that side is switched off).
+  regime_policy:
+    favorable: {long: 1.0, short: 0.0}
+    neutral: {long: 0.5, short: 0.5}
+    defensive: {long: 0.0, short: 1.0}
+  # yfinance sector name -> SPDR sector ETF. ETF prices are ingested with the
+  # benchmark; they power sector relative strength and market breadth.
+  sector_etfs:
+    Technology: XLK
+    Healthcare: XLV
+    Financial Services: XLF
+    Energy: XLE
+    Consumer Cyclical: XLY
+    Consumer Defensive: XLP
+    Industrials: XLI
+    Utilities: XLU
+    Basic Materials: XLB
+    Real Estate: XLRE
+    Communication Services: XLC
+  sector_leading_share: 0.34   # top third of the RS ranking = leading

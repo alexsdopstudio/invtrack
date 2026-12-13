@@ -54,8 +54,11 @@ def ingest(db: Session) -> int:
 
     # Benchmark closes are needed for excess-return comparisons (track record,
     # politician leaderboard); it is not scored or shown as a holding.
-    benchmark = get_scoring_config()["benchmark_ticker"]
-    tickers = [*targets.target_tickers(db), benchmark]
+    # Sector ETFs feed the swing layer (sector relative strength, breadth).
+    cfg = get_scoring_config()
+    benchmark = cfg["benchmark_ticker"]
+    etfs = list((cfg.get("swing") or {}).get("sector_etfs", {}).values())
+    tickers = list(dict.fromkeys([*targets.target_tickers(db), benchmark, *etfs]))
     count = 0
     errors = []
     for ticker in tickers:

@@ -12,6 +12,7 @@ from .config import get_settings
 from .db import SessionLocal
 from .ingestion.runner import ALL_SOURCES, run_sources
 from .scoring import engine
+from .swing import service as swing
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,7 @@ def refresh_job() -> None:
         runs = run_sources(db, ALL_SOURCES)
         engine.compute_and_store(db)
         created = detect_alerts(db)
+        swing.run_daily_safe(db)
     summary = ", ".join(f"{r.source}:{r.status}" for r in runs)
     logger.info("auto-refresh done (%s); %d new alerts", summary, len(created))
 

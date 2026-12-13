@@ -250,3 +250,156 @@ export interface InsiderIdeaRow {
   last_close: number | null;
   sparkline: number[];
 }
+
+// --- swing layer (mirrors app/schemas.py) -----------------------------------
+
+export type Direction = 1 | 0 | -1 | null;
+
+export interface RegimeSignal {
+  id: string;
+  label: string;
+  direction: Direction;
+  value: number | null;
+  detail: string;
+  source: string;
+  as_of: string | null;
+}
+
+export interface Regime {
+  as_of: string | null;
+  benchmark: string;
+  regime: "favorable" | "neutral" | "defensive" | "unknown";
+  points: number;
+  max_points: number;
+  signals: RegimeSignal[];
+  policy: { long: number; short: number };
+  thresholds: Record<string, number>;
+}
+
+export interface SectorRow {
+  sector: string;
+  etf: string;
+  status: "leading" | "neutral" | "lagging" | "missing";
+  rank: number | null;
+  rs: number | null;
+  excess_fast: number | null;
+  excess_slow: number | null;
+  return_slow: number | null;
+  above_ma50: boolean | null;
+  as_of: string | null;
+}
+
+export interface SwingSignal {
+  category: "technical" | "sector" | "insider" | "congress" | "fundamentals";
+  direction: Direction;
+  stance: "pro" | "con" | "neutral" | null;
+  label: string;
+  detail: string;
+  value: number | null;
+  source: string;
+  as_of: string | null;
+}
+
+export interface SwingWarning {
+  id: string;
+  label: string;
+  detail: string;
+  source: string;
+}
+
+export interface SwingOutcome {
+  status: "open" | "target" | "stop" | "invalidated" | "expired";
+  exit_date: string | null;
+  exit_price: number | null;
+  r_multiple: number | null;
+  mfe_r: number | null;
+  mae_r: number | null;
+  bars_held: number;
+  last_price_date: string | null;
+}
+
+export interface SwingIdea {
+  id: number;
+  created_on: string;
+  ticker: string;
+  side: "long" | "short";
+  regime: string;
+  entry: number;
+  stop: number;
+  target: number;
+  risk_per_share: number;
+  shares: number;
+  risk_amount: number;
+  position_value: number;
+  reward_risk: number;
+  invalidation: string;
+  signals: SwingSignal[];
+  warnings: SwingWarning[];
+  missing: string[];
+  plan: {
+    inputs: Record<string, number | null>;
+    sizing: Record<string, number | boolean>;
+    entry_note: string;
+    support: number;
+    against: number;
+    net_support: number;
+  } & Record<string, unknown>;
+  outcome: SwingOutcome | null;
+}
+
+export interface SwingSetup {
+  ticker: string;
+  as_of: string | null;
+  status: string;
+  side: "long" | "short" | null;
+  reason: string | null;
+  signals: SwingSignal[];
+  warnings: SwingWarning[];
+  missing: string[];
+  support: number | null;
+  against: number | null;
+  net_support: number | null;
+}
+
+export interface SwingEvent {
+  date: string;
+  ticker: string;
+  kind: string;
+  label: string;
+  source: string;
+}
+
+export interface SwingStats {
+  n: number;
+  hit_rate: number | null;
+  avg_r: number | null;
+  total_r: number | null;
+}
+
+export interface SwingReview {
+  since: string | null;
+  overall: SwingStats & {
+    avg_win_r: number | null;
+    avg_loss_r: number | null;
+    worst_mae_r: number | null;
+  };
+  by_side: Record<string, SwingStats>;
+  by_regime: Record<string, SwingStats>;
+  by_exit: Record<string, SwingStats>;
+  by_category: Record<string, { supported: SwingStats; not_supported: SwingStats }>;
+  has_open_ideas: boolean;
+}
+
+export interface SwingBrief {
+  as_of: string;
+  regime: Regime;
+  sectors: SectorRow[];
+  events: SwingEvent[];
+  new_ideas: SwingIdea[];
+  open_ideas: SwingIdea[];
+  recently_closed: SwingIdea[];
+  setups: SwingSetup[];
+  review: SwingReview;
+  rules: Record<string, number>;
+  markdown: string;
+}

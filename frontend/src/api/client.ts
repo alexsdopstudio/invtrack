@@ -15,6 +15,9 @@ import type {
   ScoreHistoryEntry,
   ScoreOut,
   ScreenerRow,
+  SwingBrief,
+  SwingIdea,
+  SwingReview,
   TickerDetail,
   TickerSearchResult,
   TrackRecordSummary,
@@ -67,4 +70,10 @@ export const api = {
   ingest: (source: string) =>
     request<IngestionRun[]>(`/api/ingest/${source}`, { method: "POST" }),
   ingestRuns: () => request<IngestionRun[]>("/api/ingest/runs"),
+  swingBrief: () => request<SwingBrief>("/api/swing/brief"),
+  swingIdeas: (status: "all" | "open" | "closed" = "all") =>
+    request<SwingIdea[]>(`/api/swing/ideas?status=${status}`),
+  swingReview: () => request<SwingReview>("/api/swing/review"),
+  swingRun: () => request<{ as_of: string; regime: string; created: number[]; closed: number[] }>(
+    "/api/swing/run", { method: "POST" }),
 };

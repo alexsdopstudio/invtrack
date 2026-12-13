@@ -8,6 +8,7 @@ from ..ingestion.runner import ALL_SOURCES, run_sources
 from ..models import IngestionRun
 from ..schemas import IngestionRunOut
 from ..scoring import engine
+from ..swing import service as swing
 
 router = APIRouter(prefix="/api/ingest", tags=["ingest"])
 
@@ -22,6 +23,7 @@ def ingest(source: str, db: Session = Depends(get_db)):
     runs = run_sources(db, sources)
     engine.compute_and_store(db)
     detect_alerts(db)
+    swing.run_daily_safe(db)
     return runs
 
 

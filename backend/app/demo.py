@@ -39,6 +39,16 @@ DISCOVERY_TICKERS = {
 BENCHMARK = {"SPY": ("SPDR S&P 500 ETF Trust", "0000884394", None)}
 
 
+# Sector ETFs (start price, daily drift): technology leads, healthcare lags —
+# consistent with the demo stocks (NVDA/PLTR strong, UNH weak).
+SECTOR_ETF_PATHS = {
+    "XLK": (210.0, 0.0011), "XLV": (145.0, -0.0007), "XLF": (42.0, 0.0005),
+    "XLE": (92.0, 0.0000), "XLY": (185.0, 0.0004), "XLP": (78.0, 0.0002),
+    "XLI": (125.0, 0.0006), "XLU": (70.0, 0.0001), "XLB": (88.0, 0.0003),
+    "XLRE": (40.0, -0.0002), "XLC": (82.0, 0.0007),
+}
+
+
 def _d(days_ago: int) -> str:
     return (date.today() - timedelta(days=days_ago)).strftime("%m/%d/%Y")
 
@@ -245,6 +255,22 @@ def seed_demo(db: Session) -> dict[str, int]:
             )
         counts["prices"] += upsert_prices(db, ticker, rows)
 
+    # Sector ETFs for the swing layer (sector relative strength + breadth).
+    # Separate RNG so the stock/benchmark series above stay byte-identical.
+    rng_etf = random.Random(1234)
+    for etf, (start, etf_drift) in SECTOR_ETF_PATHS.items():
+        rows = []
+        p = start
+        for days_ago in range(365, 0, -1):
+            d = date.today() - timedelta(days=days_ago)
+            if d.weekday() >= 5:
+                continue
+            p *= 1 + etf_drift + rng_etf.gauss(0, 0.007)
+            rows.append({"date": d, "open": round(p * (1 + rng_etf.gauss(0, 0.002)), 2),
+                         "high": round(p * 1.008, 2), "low": round(p * 0.992, 2),
+                         "close": round(p, 2), "volume": float(rng_etf.randint(5_000_000, 20_000_000))})
+        counts["prices"] += upsert_prices(db, etf, rows)
+
     counts["scores"] = len(engine.compute_and_store(db))
 
     # Backdated score history (past ~5 months) so the "why did my score
@@ -284,4 +310,15 @@ def seed_demo(db: Session) -> dict[str, int]:
     db.commit()
 
     counts["alerts"] = len(detect_alerts(db))
+
+    # Swing layer: replay the daily pipeline point-in-time over the last
+    # ~7 months so ideas, graded outcomes and the review have history; then
+    # today's run (which may raise swing alerts).
+    from .swing import service as swing
+
+    swing.replay(db, date.today() - timedelta(days=210), date.today() - timedelta(days=1))
+    swing.run_daily(db)
+    from .models import SwingIdea
+
+    counts["swing_ideas"] = db.query(SwingIdea).count()
     return counts

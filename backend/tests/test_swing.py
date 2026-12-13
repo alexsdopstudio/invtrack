@@ -1,0 +1,273 @@
+import copy
+from datetime import date, timedelta
+
+from app.config import get_scoring_config
+from app.models import DimTicker, FactFundamentals, FactPrice, SwingIdea, WatchlistItem
+from app.swing import ideas, service
+from app.swing.bars import Bar, BarBook
+from app.swing.market import regime, sector_strength
+from app.swing.setups import Context, build_plan, evaluate
+
+END = date(2026, 6, 30)  # a Tuesday
+
+
+def cfg(**swing_overrides):
+    c = copy.deepcopy(get_scoring_config())
+    c["swing"].update(swing_overrides)
+    # three sectors keep fixtures small
+    c["swing"]["sector_etfs"] = {"Technology": "XLK", "Healthcare": "XLV", "Energy": "XLE"}
+    return c
+
+
+def weekdays(n: int, end: date = END) -> list[date]:
+    out, d = [], end
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d)
+        d -= timedelta(days=1)
+    return out[::-1]
+
+
+def path(n: int, start: float, daily: float, wiggle: float = 0.0) -> list[float]:
+    closes, p = [], start
+    for i in range(n):
+        p *= 1 + daily + (wiggle if i % 2 else -wiggle)
+        closes.append(round(p, 4))
+    return closes
+
+
+def add_prices(db, ticker: str, closes: list[float], end: date = END, spread: float = 0.01,
+               volume: float = 1e7) -> None:
+    for d, c in zip(weekdays(len(closes), end), closes):
+        db.add(FactPrice(ticker=ticker, date=d, open=c, high=c * (1 + spread),
+                         low=c * (1 - spread), close=c, volume=volume))
+    db.commit()
+
+
+def bars_from(closes: list[float], start: date, spread: float = 0.01) -> list[Bar]:
+    days = []
+    d = start
+    while len(days) < len(closes):
+        if d.weekday() < 5:
+            days.append(d)
+        d += timedelta(days=1)
+    # open at the previous close: no gaps unless a test builds one explicitly
+    opens = [closes[0], *closes[:-1]]
+    return [Bar(d, o, max(o, c) * (1 + spread), min(o, c) * (1 - spread), c, 1e7)
+            for d, o, c in zip(days, opens, closes)]
+
+
+def seed_market(db, trend: float) -> None:
+    """SPY + three sector ETFs, all trending the same way; XLK strongest."""
+    add_prices(db, "SPY", path(260, 400, trend, 0.002))
+    add_prices(db, "XLK", path(260, 100, trend + 0.001, 0.002))
+    add_prices(db, "XLV", path(260, 100, trend - 0.001, 0.002))
+    add_prices(db, "XLE", path(260, 100, trend, 0.002))
+
+
+# --- sizing -------------------------------------------------------------------
+
+
+def test_long_plan_levels_and_size():
+    plan = build_plan("long", 100.0, 2.0, 1.0, cfg())
+    assert plan["stop"] == 96.0 and plan["target"] == 108.0
+    # 10,000 x 1% = 100 risk budget / 4 per share = 25 shares = 2,500 (= 25% cap)
+    assert plan["shares"] == 25 and plan["risk_amount"] == 100.0
+    assert plan["sizing"]["capped_by_max_position"] is False
+
+
+def test_short_plan_is_smaller_and_capped():
+    plan = build_plan("short", 100.0, 2.0, 1.0, cfg())
+    assert plan["stop"] == 104.0 and plan["target"] == 92.0
+    # budget 10,000 x 1% x 0.5 = 50 -> 12 shares, but the 10% cap allows 10
+    assert plan["shares"] == 10 and plan["sizing"]["capped_by_max_position"] is True
+
+
+def test_regime_multiplier_scales_risk():
+    half = build_plan("long", 100.0, 2.0, 0.5, cfg())
+    assert half["shares"] == 12  # floor(50 / 4)
+
+
+# --- outcomes -----------------------------------------------------------------
+
+
+def make_idea(side="long", entry=100.0, stop=96.0, target=108.0, created=date(2026, 6, 1)):
+    return SwingIdea(ticker="T", side=side, entry=entry, stop=stop, target=target,
+                     risk_per_share=abs(entry - stop), created_on=created)
+
+
+def book_after(closes_after: list[float], spread=0.01, history_close=100.0, history_n=60):
+    hist = bars_from([history_close] * history_n, date(2026, 3, 9), spread)
+    # history ends before 2026-06-01; idea bars start the day after creation
+    hist = [b for b in hist if b.date <= date(2026, 6, 1)]
+    after = bars_from(closes_after, date(2026, 6, 2), spread)
+    return BarBook({"T": hist + after})
+
+
+def test_target_hit():
+    g = ideas.grade(make_idea(), book_after([102, 105, 109]), date(2026, 7, 1), 20, 50)
+    assert g["status"] == "target" and g["exit_price"] == 108.0 and g["r_multiple"] == 2.0
+
+
+def test_stop_hit_and_mae():
+    # history well below the entry: the 50-day average can't invalidate first
+    g = ideas.grade(make_idea(), book_after([99, 95], history_close=90), date(2026, 7, 1), 20, 50)
+    assert g["status"] == "stop" and g["exit_price"] == 96.0 and g["r_multiple"] == -1.0
+    assert g["mae_r"] == -1.0
+
+
+def test_gap_through_stop_exits_at_open():
+    book = BarBook({"T": bars_from([100] * 60, date(2026, 3, 9))[:-1]
+                    + [Bar(date(2026, 6, 2), 90, 91, 89, 90, 1e7)]})
+    idea = make_idea(created=date(2026, 5, 29))
+    g = ideas.grade(idea, book, date(2026, 7, 1), 20, 50)
+    assert g["status"] == "stop" and g["exit_price"] == 90 and g["r_multiple"] == -2.5
+
+
+def test_stop_and_target_same_day_counts_as_stop():
+    wide = BarBook({"T": [Bar(date(2026, 6, 2), 100, 109, 95, 100, 1e7)]})
+    g = ideas.grade(make_idea(), wide, date(2026, 7, 1), 20, 50)
+    assert g["status"] == "stop"
+
+
+def test_expiry_and_point_in_time():
+    flat = book_after([101] * 30, spread=0.001)
+    g = ideas.grade(make_idea(), flat, date(2026, 7, 31), 5, 50)
+    assert g["status"] == "expired" and g["bars_held"] == 5
+    # grading as of an earlier date never sees later bars
+    early = ideas.grade(make_idea(), flat, date(2026, 6, 3), 5, 50)
+    assert early["status"] == "open" and early["bars_held"] == 2
+
+
+def test_short_mirror():
+    g = ideas.grade(make_idea("short", 100, 104, 92), book_after([97, 93, 91]), date(2026, 7, 1), 20, 50)
+    assert g["status"] == "target" and g["r_multiple"] == 2.0
+
+
+# --- market -------------------------------------------------------------------
+
+
+def test_regime_favorable_in_uptrend(db):
+    seed_market(db, 0.002)
+    c = cfg()
+    book = BarBook.load(db, ["SPY", "XLK", "XLV", "XLE"])
+    r = regime(book, c, END)
+    assert r["regime"] == "favorable"
+    assert r["policy"] == {"long": 1.0, "short": 0.0}
+    assert all(s["source"] and s["as_of"] for s in r["signals"])
+
+
+def test_regime_defensive_in_downtrend(db):
+    seed_market(db, -0.002)
+    r = regime(BarBook.load(db, ["SPY", "XLK", "XLV", "XLE"]), cfg(), END)
+    assert r["regime"] == "defensive" and r["policy"]["long"] == 0.0
+
+
+def test_regime_unknown_without_data_sizes_like_neutral(db):
+    r = regime(BarBook.load(db, ["SPY"]), cfg(), END)
+    assert r["regime"] == "unknown"
+    assert r["policy"] == cfg()["swing"]["regime_policy"]["neutral"]
+    assert all(s["direction"] is None for s in r["signals"])
+
+
+def test_sector_ranking(db):
+    seed_market(db, 0.001)
+    rows = sector_strength(BarBook.load(db, ["SPY", "XLK", "XLV", "XLE"]), cfg(), END)
+    by_etf = {r["etf"]: r for r in rows}
+    assert by_etf["XLK"]["status"] == "leading" and by_etf["XLK"]["rank"] == 1
+    assert by_etf["XLV"]["status"] == "lagging"
+
+
+# --- setups & pipeline --------------------------------------------------------
+
+
+def seed_stock(db, ticker="AAA", trend=0.003, sector="Technology"):
+    db.add(DimTicker(ticker=ticker, name=ticker, sector=sector))
+    db.add(WatchlistItem(ticker=ticker))
+    db.commit()
+    add_prices(db, ticker, path(260, 50, trend, 0.004))
+
+
+def test_uptrend_becomes_long_idea_with_sourced_signals(db):
+    seed_market(db, 0.001)
+    seed_stock(db)
+    c = cfg(min_net_support=2)
+    book, ctx = service.load(db, c, ["AAA"])
+    sectors = sector_strength(book, c, END)
+    reg = regime(book, c, END, sectors)
+    s = evaluate("AAA", book, ctx, c, END, reg, sectors)
+    assert s["side"] == "long" and s["status"] == "idea", s.get("reason")
+    cats = {sig["category"]: sig for sig in s["signals"]}
+    assert set(cats) == {"technical", "sector", "insider", "congress", "fundamentals"}
+    assert cats["technical"]["stance"] == "pro" and cats["sector"]["stance"] == "pro"
+    assert "fundamentals" in s["missing"]  # never silently zero
+    assert s["plan"]["stop"] < s["plan"]["entry"] < s["plan"]["target"]
+
+
+def test_short_blocked_in_favorable_regime(db):
+    seed_market(db, 0.002)
+    seed_stock(db, trend=-0.003, sector="Healthcare")
+    c = cfg()
+    book, ctx = service.load(db, c, ["AAA"])
+    sectors = sector_strength(book, c, END)
+    reg = regime(book, c, END, sectors)
+    s = evaluate("AAA", book, ctx, c, END, reg, sectors)
+    assert s["side"] == "short" and s["status"] == "regime_blocked"
+
+
+def test_short_skips_earnings(db):
+    seed_market(db, -0.002)
+    seed_stock(db, trend=-0.003, sector="Healthcare")
+    db.add(FactFundamentals(ticker="AAA", as_of=END, next_earnings_date=END + timedelta(days=3)))
+    db.commit()
+    c = cfg(min_net_support=1)
+    book, ctx = service.load(db, c, ["AAA"])
+    sectors = sector_strength(book, c, END)
+    s = evaluate("AAA", book, ctx, c, END, regime(book, c, END, sectors), sectors)
+    assert s["status"] == "earnings_blackout"
+
+
+def test_illiquid_ticker_is_refused(db):
+    seed_market(db, 0.001)
+    seed_stock(db)
+    db.query(FactPrice).filter(FactPrice.ticker == "AAA").update({"volume": 100.0})
+    db.commit()
+    c = cfg()
+    book, ctx = service.load(db, c, ["AAA"])
+    sectors = sector_strength(book, c, END)
+    s = evaluate("AAA", book, ctx, c, END, regime(book, c, END, sectors), sectors)
+    assert s["status"] == "illiquid"
+
+
+def test_run_daily_is_idempotent_and_one_open_idea_per_ticker(db):
+    seed_market(db, 0.001)
+    seed_stock(db)
+    c = cfg(min_net_support=2)
+    first = service.run_daily(db, as_of=END, cfg=c, alerts=False)
+    assert len(first["created"]) == 1
+    again = service.run_daily(db, as_of=END, cfg=c, alerts=False)
+    assert again["created"] == []
+    assert db.query(SwingIdea).count() == 1
+    b = service.brief(db, cfg=c)
+    assert b["open_ideas"][0]["ticker"] == "AAA"
+    assert "# Swing brief" in b["markdown"]
+    assert any(s["status"] == "already_open" for s in b["setups"])
+
+
+def test_replay_grades_ideas_and_review(db):
+    seed_market(db, 0.001)
+    seed_stock(db)
+    c = cfg(min_net_support=2, max_holding_days=5)
+    service.replay(db, END - timedelta(days=60), END, cfg=c)
+    rev = ideas.review(db)
+    assert rev["overall"]["n"] >= 1
+    assert set(rev["by_side"]) == {"long"}
+    assert rev["by_category"]["sector"]["supported"]["n"] >= 1
+
+
+def test_run_daily_safe_isolates_failures(db, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("bad data")
+
+    monkeypatch.setattr(service, "run_daily", boom)
+    assert service.run_daily_safe(db) is None

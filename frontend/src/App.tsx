@@ -5,6 +5,7 @@ import DisclaimerBanner from "./components/DisclaimerBanner";
 import Dashboard from "./pages/Dashboard";
 import ScreenerPage from "./pages/Screener";
 import TickerDetailPage from "./pages/TickerDetail";
+import SwingPage from "./pages/Swing";
 import TrackRecordPage from "./pages/TrackRecord";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -42,6 +43,9 @@ export default function App() {
               Dashboard
             </NavLink>
             <UnseenBadge />
+            <NavLink to="/swing" className={navClass}>
+              Swing
+            </NavLink>
             <NavLink to="/screener" className={navClass}>
               Screener
             </NavLink>
@@ -58,6 +62,7 @@ export default function App() {
       <main className="mx-auto max-w-6xl px-4 py-6">
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/swing" element={<SwingPage />} />
           <Route path="/screener" element={<ScreenerPage />} />
           <Route path="/track-record" element={<TrackRecordPage />} />
           <Route path="/ticker/:ticker" element={<TickerDetailPage />} />

@@ -6,8 +6,8 @@ fundamentals/prices — into a single dashboard with a configurable composite
 signal score (0–100) per ticker, with full provenance for every number.
 
 > ## ⚠️ Disclaimer
-> InvTrack is a **personal research aid, not financial advice**. It never
-> issues buy/sell recommendations. Congressional trading disclosures are
+> InvTrack is a **personal research aid, not financial advice**. Swing trade
+> plans are mechanical outputs of rules you configure, not recommendations. Congressional trading disclosures are
 > **legally delayed by up to 45 days**, so every congressional signal is
 > lagging by design. The Senate/House Stock Watcher datasets are
 > community-maintained — verify any signal you care about against the
@@ -187,6 +187,46 @@ for. The scan runs with the daily refresh and takes ~30 minutes of throttled,
 SEC-etiquette crawling per trading day (`INSIDER_SCAN_ENABLED=false` to opt
 out). Rows are stored with source `sec_edgar_scan` and full raw provenance,
 idempotent per filing.
+
+## Swing desk (days-to-weeks, long and short)
+
+The **Swing** page is an after-close brief built as a funnel:
+
+1. **Market regime** — five signals on SPY (vs 200-day and 50-day averages, 50/200
+   cross, breadth across the 11 SPDR sector ETFs, volatility vs its 1-year median)
+   each vote +1/0/−1 → `favorable`, `neutral` or `defensive`. The regime sets a
+   risk multiplier per side (`regime_policy`): e.g. shorts off in a favorable
+   market, longs off in a defensive one.
+2. **Sector strength** — sector ETFs ranked by relative strength vs SPY
+   (1-month + 3-month excess return); top third leads, bottom third lags.
+3. **Setups** — the trend is the gate (price on the right side of its 50-day
+   average, averages stacked, beating/lagging the market). Then sector, insiders
+   (Form 4), congress and fundamentals each vote pro/con with source and date.
+   Missing data is listed, never counted.
+4. **Trade plan** — entry (last close), stop = 2×ATR, target = 2R, size from
+   fixed-fractional risk (1% of the account × regime × side multipliers, capped
+   per position). Shorts: half risk, tighter cap, skip earnings by default.
+   Invalidation: a close through the 50-day average.
+5. **Outcomes & review** — every idea is graded automatically on daily bars
+   (stop, target, invalidation, time stop; gaps through the stop exit at the
+   open) and the review reports R multiples by side, regime, exit and by which
+   signal categories supported the trade.
+
+Every refused setup shows why (no trend, weak support, blocked by regime,
+earnings blackout, illiquid...). All rules live under `swing:` in
+`backend/scoring.yaml` — set `account_size` to your own. The pipeline runs after
+every ingest and on the daily schedule; also:
+
+```bash
+.venv/bin/python -m app.cli swing                    # grade + generate today, print the brief
+.venv/bin/python -m app.cli swing-replay --days 180  # point-in-time replay of past sessions
+curl localhost:8000/api/swing/brief.md               # the brief as markdown
+```
+
+The replay only uses data knowable on each day (prices up to that date, Form 4s
+2 days after the trade, congress on disclosure date, scores by timestamp) — but
+fundamentals snapshots and congress/insider history only go back as far as you
+have ingested, so treat early replays as rough.
 
 ## Screener
 

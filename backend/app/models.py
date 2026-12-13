@@ -190,3 +190,61 @@ class IngestionRun(Base):
     status: Mapped[str] = mapped_column(String(16), default="running")  # running | ok | error
     rows_upserted: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class SwingIdea(Base):
+    """One mechanically generated swing trade plan. Everything needed to
+    explain it is frozen at creation: the regime, every signal with its source
+    and date, the sizing arithmetic, and what data was missing."""
+
+    __tablename__ = "swing_idea"
+    __table_args__ = (
+        UniqueConstraint("ticker", "side", "created_on", name="uq_swing_idea_ticker_side_day"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    created_on: Mapped[date] = mapped_column(Date, index=True)  # date of the price bar used
+    ticker: Mapped[str] = mapped_column(String(12), index=True)
+    side: Mapped[str] = mapped_column(String(8))  # long | short
+    regime: Mapped[str] = mapped_column(String(16))  # favorable | neutral | defensive | unknown
+    entry: Mapped[float] = mapped_column(Float)
+    stop: Mapped[float] = mapped_column(Float)
+    target: Mapped[float] = mapped_column(Float)
+    risk_per_share: Mapped[float] = mapped_column(Float)
+    shares: Mapped[int] = mapped_column(Integer)
+    risk_amount: Mapped[float] = mapped_column(Float)
+    position_value: Mapped[float] = mapped_column(Float)
+    reward_risk: Mapped[float] = mapped_column(Float)
+    invalidation: Mapped[str] = mapped_column(Text)
+    signals: Mapped[list[dict[str, Any]]] = mapped_column(JsonCol)
+    warnings: Mapped[list[dict[str, Any]]] = mapped_column(JsonCol)
+    missing: Mapped[list[str]] = mapped_column(JsonCol)
+    # technical inputs + sizing breakdown: the "how were these levels computed" record
+    plan: Mapped[dict[str, Any]] = mapped_column(JsonCol)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    outcome: Mapped["SwingIdeaOutcome | None"] = relationship(
+        back_populates="idea", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class SwingIdeaOutcome(Base):
+    """What happened after the idea, evaluated automatically on daily bars:
+    stop, target, invalidation (close through the 50-day MA) or expiry."""
+
+    __tablename__ = "swing_idea_outcome"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    idea_id: Mapped[int] = mapped_column(ForeignKey("swing_idea.id"), unique=True)
+    status: Mapped[str] = mapped_column(String(16), default="open")  # open|target|stop|invalidated|expired
+    exit_date: Mapped[date | None] = mapped_column(Date)
+    exit_price: Mapped[float | None] = mapped_column(Float)
+    # realized R when closed, mark-to-market R at the last close while open
+    r_multiple: Mapped[float | None] = mapped_column(Float)
+    mfe_r: Mapped[float | None] = mapped_column(Float)  # best excursion, in R
+    mae_r: Mapped[float | None] = mapped_column(Float)  # worst excursion, in R
+    bars_held: Mapped[int] = mapped_column(Integer, default=0)
+    last_price_date: Mapped[date | None] = mapped_column(Date)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    idea: Mapped[SwingIdea] = relationship(back_populates="outcome")
