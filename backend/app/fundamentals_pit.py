@@ -47,7 +47,7 @@ YEAR_DAYS = (350, 380)
 REVENUE = ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet",
            "RevenueFromContractWithCustomerIncludingAssessedTax", "RevenuesNetOfInterestExpense"]
 OCF = ["NetCashProvidedByUsedInOperatingActivities"]
-CAPEX = ["PaymentsToAcquirePropertyPlantAndEquipment"]
+CAPEX = ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"]
 COST = ["CostOfRevenue", "CostOfGoodsAndServicesSold"]
 EQUITY = ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"]
 SHARES = "EntityCommonStockSharesOutstanding"
@@ -148,16 +148,19 @@ def ttm(facts: dict[tuple, Fact], d: date, lag_years: int = 0) -> tuple[float, d
     return None
 
 
-def _merge_ttm(series: dict[str, list[Fact]], tags: list[str], d: date, lag_years: int = 0):
-    """First tag (priority order) that yields a TTM wins — tags are never
-    mixed inside one sum."""
-    for tag in tags:
+def _merge_ttm(series: dict[str, list[Fact]], tags: list[str], d: date, lag_years: int = 0,
+               only: str | None = None):
+    """TTM from the alternative tag with the most recent period (companies
+    switch tags over time; ties go to the priority order). Tags are never
+    mixed inside one sum. Returns (value, period end, tag)."""
+    best = None
+    for tag in ([only] if only else tags):
         facts = series.get(tag)
         if facts:
             got = ttm(visible(facts, d), d, lag_years)
-            if got is not None:
-                return got
-    return None
+            if got is not None and (best is None or got[1] > best[1]):
+                best = (got[0], got[1], tag)
+    return best
 
 
 def _latest_instant(series: dict[str, list[Fact]], tags: list[str], d: date) -> tuple[float, date] | None:
@@ -249,6 +252,10 @@ class PitCompany:
         for the same date; they are summed."""
         facts = [f for f in self.series.get(SHARES, []) if f.filed < d]
         if not facts:
+            # no cover-page count (e.g. Alphabet): balance-sheet shares outstanding
+            facts = [f for f in self.series.get("CommonStockSharesOutstanding", [])
+                     if f.filed < d and f.start is None]
+        if not facts:
             return None
         last_filed = max(f.filed for f in facts)
         latest = [f for f in facts if f.filed == last_filed]
@@ -266,7 +273,7 @@ class PitCompany:
     def metrics(self, d: date) -> dict[str, Any]:
         s = self.series
         rev = _merge_ttm(s, REVENUE, d)
-        rev_prev = _merge_ttm(s, REVENUE, d, lag_years=1)
+        rev_prev = _merge_ttm(s, REVENUE, d, lag_years=1, only=rev[2]) if rev else None
         op = _merge_ttm(s, ["OperatingIncomeLoss"], d)
         ni = _merge_ttm(s, ["NetIncomeLoss"], d)
         gp = _merge_ttm(s, ["GrossProfit"], d)
@@ -298,10 +305,10 @@ class PitCompany:
         return out
 
     def _debt(self, d: date, at: date | None) -> float | None:
-        """Total debt on the equity's balance-sheet date: LongTermDebt (incl.
-        current portion) when tagged, else noncurrent + current, plus
-        short-term borrowings / commercial paper. No debt tag at all on that
-        date = unknown (None), not zero."""
+        """Total debt on the equity's balance-sheet date: long-term debt incl.
+        current maturities (LongTermDebt, or the with-leases total, else
+        noncurrent + current), plus short-term borrowings and commercial
+        paper. No debt tag at all on that date = unknown (None), not zero."""
         if at is None:
             return None
 
@@ -311,11 +318,19 @@ class PitCompany:
                     return f.value
             return None
 
-        lt = at_date("LongTermDebt")
+        def first(*tags: str) -> float | None:
+            for t in tags:
+                v = at_date(t)
+                if v is not None:
+                    return v
+            return None
+
+        lt = first("LongTermDebt", "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities")
         if lt is None:
-            parts = [at_date("LongTermDebtNoncurrent"), at_date("LongTermDebtCurrent")]
+            parts = [first("LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"),
+                     first("LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent")]
             lt = sum(p for p in parts if p is not None) if any(p is not None for p in parts) else None
-        short = [at_date("ShortTermBorrowings"), at_date("CommercialPaper")]
+        short = [first("ShortTermBorrowings", "OtherShortTermBorrowings"), at_date("CommercialPaper")]
         if lt is None and all(p is None for p in short):
             return None
         return (lt or 0.0) + sum(p for p in short if p is not None)

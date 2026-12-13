@@ -47,16 +47,22 @@ TAGS: list[tuple[str, str, str]] = [
         "CostOfGoodsAndServicesSold",
         "NetCashProvidedByUsedInOperatingActivities",
         "PaymentsToAcquirePropertyPlantAndEquipment",
+        "PaymentsToAcquireProductiveAssets",
         # balance sheet (instants)
         "StockholdersEquity",
         "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
         "LongTermDebt",
         "LongTermDebtNoncurrent",
         "LongTermDebtCurrent",
+        "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
+        "LongTermDebtAndCapitalLeaseObligations",
+        "LongTermDebtAndCapitalLeaseObligationsCurrent",
         "ShortTermBorrowings",
+        "OtherShortTermBorrowings",
         "CommercialPaper",
         "Assets",
     )],
+    ("us-gaap", "CommonStockSharesOutstanding", "shares"),  # fallback when the cover page has none
     ("dei", "EntityCommonStockSharesOutstanding", "shares"),
 ]
 
