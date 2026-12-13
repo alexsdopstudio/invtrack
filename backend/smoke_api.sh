@@ -134,6 +134,12 @@ jqcheck "crowded short from short interest" "any(f['id']=='crowded_short' for f 
 check "ticker detail carries short interest" 200 GET /api/tickers/UNH
 jqcheck "short interest fields served" "d['fundamentals']['short_pct_float'] == 0.22 and d['fundamentals']['days_to_cover'] == 8.5"
 
+echo "--- data health ---"
+check "data health" 200 GET /api/data-health
+jqcheck "every price series checked" "len(d['tickers']) >= 15 and d['market_date'] is not None"
+jqcheck "missing prices reported as an error" "any(t['ticker']=='AVGO' and t['status']=='error' and t['issues'][0]['id']=='no_prices' for t in d['tickers'])"
+jqcheck "macro freshness reported" "{m['series_id'] for m in d['macro']} == {'BAMLH0A0HYM2','VIXCLS'}"
+
 echo "--- swing ---"
 check "swing brief" 200 GET /api/swing/brief
 jqcheck "regime classified with sourced signals" "d['regime']['regime'] in ('favorable','neutral','defensive','unknown') and len(d['regime']['signals']) == 7 and all(s['source'] for s in d['regime']['signals'])"

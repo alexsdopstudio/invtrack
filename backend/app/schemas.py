@@ -461,3 +461,40 @@ class SwingRunOut(BaseModel):
     regime: str
     created: list[int]
     closed: list[int]
+
+
+class DataIssue(BaseModel):
+    id: str
+    severity: str  # error | warning
+    detail: str
+    date: str | None
+
+
+class DataHealthTicker(BaseModel):
+    ticker: str
+    role: str  # tracked | market
+    status: str  # ok | warning | error
+    last_bar: date | None
+    issues: list[DataIssue]
+
+
+class DataHealthMacro(BaseModel):
+    series_id: str
+    last_date: date
+    status: str
+
+
+class DataHealthSource(BaseModel):
+    source: str
+    status: str
+    started_at: datetime
+    rows_upserted: int
+    error: str | None
+
+
+class DataHealth(BaseModel):
+    market_date: date | None
+    summary: dict[str, int]
+    tickers: list[DataHealthTicker]
+    macro: list[DataHealthMacro]
+    sources: list[DataHealthSource]

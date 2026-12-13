@@ -433,3 +433,30 @@ export interface RecentFiling {
   url: string | null;
   items: FilingItem[];
 }
+
+export interface DataIssue {
+  id: string;
+  severity: "error" | "warning";
+  detail: string;
+  date: string | null;
+}
+
+export interface DataHealth {
+  market_date: string | null;
+  summary: Record<"ok" | "warning" | "error", number>;
+  tickers: {
+    ticker: string;
+    role: "tracked" | "market";
+    status: "ok" | "warning" | "error";
+    last_bar: string | null;
+    issues: DataIssue[];
+  }[];
+  macro: { series_id: string; last_date: string; status: string }[];
+  sources: {
+    source: string;
+    status: string;
+    started_at: string;
+    rows_upserted: number;
+    error: string | null;
+  }[];
+}

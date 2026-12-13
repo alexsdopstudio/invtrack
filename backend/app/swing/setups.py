@@ -325,6 +325,13 @@ def evaluate(ticker: str, book: BarBook, ctx: Context, cfg: dict[str, Any], as_o
         return {**base, "status": "stale_prices", "side": None,
                 "reason": f"Last price {bars[-1].date.isoformat()} is stale."}
 
+    from ..dataquality import gate_issues
+
+    bad = gate_issues(bars)
+    if bad:
+        return {**base, "status": "data_quality", "side": None,
+                "reason": f"Data-quality error: {bad[-1]['detail']} See Data health."}
+
     tech, inputs = _technical(bars, bench, sw)
     if tech["direction"] == 0:
         return {**base, "status": "no_trend", "side": None, "reason": tech["detail"],

@@ -5,6 +5,7 @@ import DisclaimerBanner from "./components/DisclaimerBanner";
 import Dashboard from "./pages/Dashboard";
 import ScreenerPage from "./pages/Screener";
 import TickerDetailPage from "./pages/TickerDetail";
+import DataHealthPage from "./pages/DataHealth";
 import SwingPage from "./pages/Swing";
 import TrackRecordPage from "./pages/TrackRecord";
 
@@ -52,6 +53,9 @@ export default function App() {
             <NavLink to="/track-record" className={navClass}>
               Track record
             </NavLink>
+            <NavLink to="/data-health" className={navClass}>
+              Data health
+            </NavLink>
           </nav>
           <span className="ml-auto hidden text-sm text-ink-2 sm:inline">
             congressional + insider + fundamentals research
@@ -64,6 +68,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/swing" element={<SwingPage />} />
           <Route path="/screener" element={<ScreenerPage />} />
+          <Route path="/data-health" element={<DataHealthPage />} />
           <Route path="/track-record" element={<TrackRecordPage />} />
           <Route path="/ticker/:ticker" element={<TickerDetailPage />} />
         </Routes>
