@@ -154,9 +154,10 @@ def main() -> None:
             out = validate(db, names, date.today() - timedelta(days=365 * args.years), date.today(),
                            args.horizon)
             print(f"{out['universe_size']} tickers ({source}), {out['rebalance_dates']} dates, "
-                  f"{args.horizon}-session forward excess vs {out['benchmark']}")
+                  f"{args.horizon}-session forward excess vs {out['benchmark']}; "
+                  f"XBRL filings for {out['xbrl_coverage']['tickers_with_filings']} tickers")
             for name, f in out["factors"].items():
-                print(f"  {name}: IC {f['mean_ic']} (t {f['ic_t']}), Q5-Q1 {f['q5_minus_q1']} "
+                print(f"  {name} (n {f['observations']}): IC {f['mean_ic']} (t {f['ic_t']}), Q5-Q1 {f['q5_minus_q1']} "
                       f"(t {f['spread_t']}), quintiles {f['quintile_excess']}")
                 for band, b in (f.get("bands") or {}).items():
                     print(f"      {band}: n {b['n']}, mean excess {b['mean_excess']}")

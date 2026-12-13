@@ -54,6 +54,7 @@ def run_sources(db: Session, sources: list[str]) -> list[IngestionRun]:
         prices,
         tickers,
         tiingo,
+        xbrl,
     )
 
     jobs: dict[str, Callable[[Session], int]] = {
@@ -68,6 +69,7 @@ def run_sources(db: Session, sources: list[str]) -> list[IngestionRun]:
         "contracts": contracts.ingest,
         "funds": funds.ingest,
         "tiingo": tiingo.ingest,
+        "xbrl": xbrl.ingest,
     }
     runs = []
     for source in sources:
@@ -81,5 +83,5 @@ def run_sources(db: Session, sources: list[str]) -> list[IngestionRun]:
 # cluster-buy tickers get enriched (and scored) in the same pass.
 ALL_SOURCES = [
     "tickers", "congress", "insider", "insider_scan", "fundamentals", "prices", "filings", "macro",
-    "contracts", "funds", "tiingo",
+    "contracts", "funds", "tiingo", "xbrl",
 ]

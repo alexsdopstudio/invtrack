@@ -114,6 +114,13 @@ fundamentals:
     min_delta: 0.02
     bonus: 10
 
+xbrl:
+  # SEC XBRL companyfacts (point-in-time fundamentals history, see
+  # app/fundamentals_pit.py). One ~1-5 MB JSON per company; re-fetched at
+  # most every refresh_days. Periods ending before min_period_end are dropped.
+  refresh_days: 7
+  min_period_end: "2015-01-01"
+
 swing:
   # Swing-trading layer (days-to-weeks, long and short). A funnel:
   # market regime -> sector relative strength -> per-ticker setup -> trade

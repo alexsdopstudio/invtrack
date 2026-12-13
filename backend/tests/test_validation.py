@@ -37,5 +37,5 @@ def test_persistent_trends_are_detected_by_12_1_momentum(db):
     mom = out["factors"]["mom_12_1"]
     assert mom["dates"] >= 3 and mom["mean_ic"] > 0.95
     assert mom["quintile_excess"][4] > mom["quintile_excess"][0]
-    assert set(out["untestable"]) == {"insider", "congress", "fundamentals"}
+    assert set(out["untestable"]) == {"insider", "congress"}
     assert "bands" in out["factors"]["momentum_score"]

@@ -407,3 +407,48 @@ class BacktestRun(Base):
     universe_size: Mapped[int] = mapped_column(Integer)
     params: Mapped[dict[str, Any]] = mapped_column(JsonCol)  # the swing rules used
     summary: Mapped[dict[str, Any]] = mapped_column(JsonCol)
+
+
+class FactXbrl(Base):
+    """As-reported financial statement facts from SEC XBRL companyfacts.
+
+    One row per (tag, unit, period, filing) — but only when the value is new
+    or differs from what the previous filing said for the same period, so
+    the dozens of identical prior-period comparatives each 10-K/10-Q repeats
+    are not stored, while restatements are (with their own `filed` date).
+    Point-in-time reads use `filed` strictly before the as-of date."""
+
+    __tablename__ = "fact_xbrl"
+    __table_args__ = (
+        UniqueConstraint("ticker", "tag", "unit", "period_end", "days", "filed",
+                         name="uq_fact_xbrl_fact"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ticker: Mapped[str] = mapped_column(String(12), index=True)
+    tag: Mapped[str] = mapped_column(String(128))
+    unit: Mapped[str] = mapped_column(String(16))
+    period_start: Mapped[date | None] = mapped_column(Date)  # None = instant (balance sheet)
+    period_end: Mapped[date] = mapped_column(Date)
+    days: Mapped[int] = mapped_column(Integer)  # duration in days, 0 for instants
+    value: Mapped[float] = mapped_column(Float)
+    form: Mapped[str | None] = mapped_column(String(16))
+    fy: Mapped[int | None] = mapped_column(Integer)
+    fp: Mapped[str | None] = mapped_column(String(8))
+    filed: Mapped[date] = mapped_column(Date)
+    accn: Mapped[str | None] = mapped_column(String(32))
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FactCorporateAction(Base):
+    """Splits and cash dividends (yfinance), so as-reported share counts can be
+    put on today's split basis and the split-only close rebuilt from the
+    split+dividend-adjusted series stored in fact_price."""
+
+    __tablename__ = "fact_corporate_action"
+
+    ticker: Mapped[str] = mapped_column(String(12), primary_key=True)
+    date: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)  # split | dividend
+    value: Mapped[float] = mapped_column(Float)  # split ratio (4.0 = 4:1) or $ per share
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

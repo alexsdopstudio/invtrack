@@ -15,21 +15,24 @@ Reported per factor — the standard quant checks:
   i.e. whether the dashboard's "leaning bullish/bearish" labels mean anything.
 
 Only factors that can be rebuilt point-in-time over the whole window are
-testable: today that is price-based momentum. Insider and congress history
-starts with the first ingest and fundamentals have no history at all, so
-they are listed as untestable rather than silently skipped.
+testable: price-based momentum, and fundamentals rebuilt from SEC XBRL
+filings (fundamentals_pit: only filings published before each date).
+Insider and congress history starts with the first ingest, so they are
+listed as untestable rather than silently skipped.
 """
 
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import date, timedelta
 from statistics import mean, pstdev
 from typing import Any, Callable
 
 from sqlalchemy.orm import Session
 
 from .config import get_scoring_config
+from .fundamentals_pit import PitCompany
+from .fundamentals_pit import score as pit_score
 from .scoring import momentum
 from .swing.bars import BarBook
 
@@ -138,10 +141,43 @@ def validate(db: Session, tickers: list[str], start: date, end: date, horizon: i
     idx = [i for i, b in enumerate(bench) if start <= b.date and i + horizon < len(bench)]
     rebal = idx[::horizon]
 
+    companies = {t: PitCompany.load(db, t, closes=[(b.date, b.close) for b in book.upto(t, end)])
+                 for t in names}
+    have_xbrl = sum(1 for c in companies.values() if c.has_facts)
+    trend_days = int(((cfg["fundamentals"].get("trend") or {}).get("min_days_apart")) or 60)
+    cache: dict[tuple[str, date], dict[str, Any]] = {}
+
+    def pit(t: str, d: date) -> dict[str, Any]:
+        key = (t, d)
+        if key not in cache:
+            c = companies[t]
+            cache[key] = c.metrics(d) if c.has_facts else {}
+        return cache[key]
+
+    def fund_score(t: str, d: date) -> float | None:
+        if not companies[t].has_facts:
+            return None
+        prev = companies[t].metrics(d - timedelta(days=trend_days))
+        got = pit_score(pit(t, d), cfg, prev)
+        return got["score"] if got else None
+
+    def metric(name: str):
+        return lambda t, bars, d: pit(t, d).get(name)
+
     factors: dict[str, Callable[[str, Any, date], float | None]] = {
         "momentum_score": lambda t, bars, d: (momentum.compute(db, t, cfg, d) or {}).get("score"),
         "mom_12_1": lambda t, bars, d: _mom_12_1(bars),
         "price_vs_200d": lambda t, bars, d: _ma_trend(bars),
+        "fundamentals_score": lambda t, bars, d: fund_score(t, d),
+        "revenue_growth_yoy": metric("revenue_growth_yoy"),
+        "operating_margin": metric("operating_margin"),
+        "earnings_yield": metric("earnings_yield"),
+        "fcf_yield": metric("fcf_yield"),
+        "gross_profitability": metric("gross_profitability"),
+        "book_to_market": metric("book_to_market"),
+        "low_debt_to_equity": lambda t, bars, d: (
+            -pit(t, d)["debt_to_equity"] if pit(t, d).get("debt_to_equity") is not None
+            and not pit(t, d).get("negative_equity") else None),
     }
     rows: dict[str, list[tuple[date, float, float]]] = {k: [] for k in factors}
     for i in rebal:
@@ -163,15 +199,17 @@ def validate(db: Session, tickers: list[str], start: date, end: date, horizon: i
     return {
         "start": start, "end": end, "horizon_sessions": horizon, "rebalance_dates": len(rebal),
         "universe_size": len(names), "benchmark": bench_ticker,
-        "factors": {name: summarize(r, bands=(name == "momentum_score")) for name, r in rows.items()},
+        "xbrl_coverage": {"tickers_with_filings": have_xbrl, "universe": len(names)},
+        "factors": {name: summarize(r, bands=name.endswith("_score")) for name, r in rows.items()},
         "untestable": {
             "insider": "Form 4 history only from the first ingest — not 5 years point-in-time.",
             "congress": "Senate disclosures only from the first ingest; House source defunct.",
-            "fundamentals": "yfinance gives today's snapshot only; needs SEC XBRL history.",
         },
         "caveats": [
             "Universe = today's list: survivorship bias (companies that failed or shrank are absent).",
             "Excess return vs the benchmark, before costs; factors are ranked, not traded.",
             "Non-overlapping rebalance dates: each date is an independent cross-section.",
+            "Fundamentals: as-reported XBRL filed strictly before each date; ratios are not "
+            "sector-neutral (banks/REITs compared with industrials) — same as the live score.",
         ],
     }
