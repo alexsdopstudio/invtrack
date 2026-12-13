@@ -492,8 +492,15 @@ class DataHealthSource(BaseModel):
     error: str | None
 
 
+class CrossCheck(BaseModel):
+    source: str
+    tickers_checked: int
+    max_diff: float
+
+
 class DataHealth(BaseModel):
     market_date: date | None
+    cross_check: CrossCheck
     summary: dict[str, int]
     tickers: list[DataHealthTicker]
     macro: list[DataHealthMacro]

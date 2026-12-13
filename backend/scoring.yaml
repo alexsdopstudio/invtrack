@@ -215,3 +215,10 @@ funds:
     "0001536411": Duquesne Family Office
   quarters: 2                 # latest N 13F-HR filings per fund (2 = quarter-over-quarter)
   change_threshold: 0.10      # share-count change that counts as added/reduced
+
+data_quality:
+  # Cross-check yfinance closes against Tiingo (only when TIINGO_API_KEY is set).
+  # Both are split+dividend adjusted; a close that differs by more than this
+  # fraction on the same day is flagged on the Data health page.
+  cross_check_days: 120
+  cross_check_max_diff: 0.02

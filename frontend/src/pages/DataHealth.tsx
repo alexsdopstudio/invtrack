@@ -55,6 +55,22 @@ export default function DataHealthPage() {
         ))}
       </div>
 
+      <p className="max-w-3xl text-sm text-ink-2">
+        {data.cross_check.tickers_checked > 0 ? (
+          <>
+            <span className="font-medium text-ink">Second-source check on:</span> {data.cross_check.tickers_checked}{" "}
+            series compared day by day with Tiingo; closes differing by more than{" "}
+            {(data.cross_check.max_diff * 100).toFixed(0)}% are flagged as “source disagreement”.
+          </>
+        ) : (
+          <>
+            <span className="font-medium text-ink">Second-source check off.</span> Set{" "}
+            <code className="text-xs">TIINGO_API_KEY</code> (free tiingo.com account) in <code className="text-xs">.env</code>{" "}
+            to compare every yfinance close with an independent feed.
+          </>
+        )}
+      </p>
+
       <Section title="Price series with problems" hint="Tracked tickers plus the market series (benchmark and sector ETFs).">
         {problems.length === 0 ? (
           <p className="text-sm text-ink-2">No problems found in {data.tickers.length} price series.</p>

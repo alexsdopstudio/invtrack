@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     # entirely (the rest of the app stays 100% free/keyless). Costs money per
     # analysis — see README.
     anthropic_api_key: str = ""
+    # Optional second price source (free Tiingo account). Empty = disabled.
+    tiingo_api_key: str = ""
     analysis_model: str = "claude-opus-4-8"
 
     # Daily auto-refresh (ingest all sources + rescore + alert detection).

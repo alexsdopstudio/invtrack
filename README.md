@@ -231,6 +231,11 @@ worth ≥0.5% of market cap add a bullish **contracts** vote.
 added, reduced, opened or exited on the **Funds** page and on every ticker page.
 13Fs are filed up to 45 days after quarter end, so this is context, not a vote.
 
+Optional: set `TIINGO_API_KEY` (free tiingo.com account) and `ingest tiingo`
+pulls a second, independent price feed. The Data health page then compares
+every yfinance close with it and warns when they disagree by more than 2%
+(usually a missed split or dividend adjustment). Without the key it's skipped.
+
 Every refused setup shows why (no trend, weak support, blocked by regime,
 earnings blackout, illiquid...). All rules live under `swing:` in
 `backend/scoring.yaml` — set `account_size` to your own. The pipeline runs after

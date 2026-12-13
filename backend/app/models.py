@@ -115,6 +115,22 @@ class FactPrice(Base):
     ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class FactPriceAlt(Base):
+    """Daily closes from an independent second source (Tiingo, opt-in) used
+    only to cross-check fact_price — never read by scoring or swing."""
+
+    __tablename__ = "fact_price_alt"
+
+    ticker: Mapped[str] = mapped_column(String(12), primary_key=True)
+    date: Mapped[date] = mapped_column(Date, primary_key=True)
+    source: Mapped[str] = mapped_column(String(32), primary_key=True, default="tiingo")
+    close: Mapped[float | None] = mapped_column(Float)  # raw close
+    adj_close: Mapped[float | None] = mapped_column(Float)  # split+dividend adjusted
+    volume: Mapped[float | None] = mapped_column(Float)
+    raw: Mapped[dict[str, Any] | None] = mapped_column(JsonCol)
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class FactFundamentals(Base):
     __tablename__ = "fact_fundamentals"
     __table_args__ = (UniqueConstraint("ticker", "as_of", name="uq_fundamentals_ticker_asof"),)

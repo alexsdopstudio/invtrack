@@ -7,6 +7,7 @@ import copy
 import random
 from datetime import date, datetime, time, timedelta, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .alerts import detect_alerts
@@ -371,6 +372,24 @@ def seed_demo(db: Session) -> dict[str, int]:
                       "filing_date": period + timedelta(days=44)}
             funds_rows += upsert_holdings(db, cik, fname, filing, book, idx)
     counts["fund_holdings"] = funds_rows
+
+    # Second price source (Tiingo shape) for the cross-check: matches our
+    # closes except one AAPL day that disagrees by ~5%, so the Data health
+    # page shows a source_disagreement warning offline.
+    from .ingestion.tiingo import upsert_alt
+    from .models import FactPrice
+
+    alt_rows = 0
+    for t in ("AAPL", "MSFT", "NVDA"):
+        bars = db.scalars(select(FactPrice).where(FactPrice.ticker == t)
+                          .order_by(FactPrice.date.desc()).limit(60)).all()
+        rows = []
+        for i, b in enumerate(bars):
+            adj = b.close * (1.05 if (t == "AAPL" and i == 10) else 1.0)
+            rows.append({"date": b.date, "close": adj, "adj_close": adj, "volume": b.volume,
+                         "raw": {"demo": True}})
+        alt_rows += upsert_alt(db, t, rows)
+    counts["alt_prices"] = alt_rows
 
     counts["scores"] = len(engine.compute_and_store(db))
 

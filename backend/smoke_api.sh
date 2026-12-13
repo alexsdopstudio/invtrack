@@ -144,6 +144,12 @@ echo "--- federal contracts ---"
 check "ticker contracts" 200 GET /api/tickers/PLTR/contracts
 jqcheck "contracts newest first with agency" "len(d) == 2 and d[0]['agency'] == 'Department of Defense' and d[0]['amount'] == 41000000.0"
 
+echo "--- second-source price cross-check ---"
+check "data health (cross-check)" 200 GET /api/data-health
+jqcheck "Tiingo cross-check ran on demo series" "d['cross_check']['tickers_checked'] == 3"
+jqcheck "AAPL disagreement flagged as warning" "any(t['ticker']=='AAPL' and any(i['id']=='source_disagreement' and i['severity']=='warning' for i in t['issues']) for t in d['tickers'])"
+jqcheck "agreeing series not flagged" "not any(i['id']=='source_disagreement' for t in d['tickers'] if t['ticker'] in ('MSFT','NVDA') for i in t['issues'])"
+
 echo "--- 13F fund holdings ---"
 check "funds" 200 GET /api/funds
 jqcheck "two demo funds with quarter-over-quarter changes" "len(d) == 2 and all(f['prev_period'] for f in d)"

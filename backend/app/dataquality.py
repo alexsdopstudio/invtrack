@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from .config import get_scoring_config
 from .ingestion import targets
-from .models import FactFiling, FactFundamentals, FactMacro, IngestionRun
+from .models import FactFiling, FactFundamentals, FactMacro, FactPriceAlt, IngestionRun
 from .swing.bars import Bar, BarBook
 
 JUMP_THRESHOLD = 0.25          # |close-to-close move| that needs a second look
@@ -119,6 +119,33 @@ def earnings_calendar_issues(db: Session, ticker: str) -> list[dict[str, Any]]:
     return issues
 
 
+def cross_source_issues(bars: list[Bar], alt: dict[date, float], max_diff: float,
+                        source: str = "tiingo") -> list[dict[str, Any]]:
+    """Compare our (yfinance) adjusted closes with a second source's adjusted
+    closes on the same dates. One warning summarizing all disagreeing days."""
+    bad = []
+    for b in bars:
+        other = alt.get(b.date)
+        if other and b.close:
+            diff = abs(b.close - other) / other
+            if diff > max_diff:
+                bad.append((b.date, b.close, other, diff))
+    if not bad:
+        return []
+    worst = max(bad, key=lambda x: x[3])
+    return [_issue(
+        "source_disagreement", "warning",
+        f"{len(bad)} day(s) where the yfinance close differs from {source.capitalize()} by more than "
+        f"{max_diff:.0%} — worst {worst[0]}: {worst[1]:.2f} vs {worst[2]:.2f} ({worst[3]:.1%}). "
+        f"Check for a missed split/dividend adjustment before trusting signals.", bad[-1][0])]
+
+
+def _alt_closes(db: Session, ticker: str) -> dict[date, float]:
+    return {d: c for d, c in db.execute(
+        select(FactPriceAlt.date, FactPriceAlt.adj_close).where(
+            FactPriceAlt.ticker == ticker, FactPriceAlt.adj_close.is_not(None)))}
+
+
 def report(db: Session) -> dict[str, Any]:
     cfg = get_scoring_config()
     benchmark = cfg["benchmark_ticker"]
@@ -127,9 +154,16 @@ def report(db: Session) -> dict[str, Any]:
     book = BarBook.load(db, [*universe, benchmark, *etfs])
     market_date = book.last_date(benchmark)
 
+    max_diff = float((cfg.get("data_quality") or {}).get("cross_check_max_diff", 0.02))
+    cross_checked = 0
     rows = []
     for ticker in [*universe, benchmark, *etfs]:
-        issues = bar_issues(book.upto(ticker, date.max), market_date)
+        bars = book.upto(ticker, date.max)
+        issues = bar_issues(bars, market_date)
+        alt = _alt_closes(db, ticker)
+        if alt:
+            cross_checked += 1
+            issues += cross_source_issues(bars, alt, max_diff)
         if ticker in universe:
             issues += earnings_calendar_issues(db, ticker)
         severities = {i["severity"] for i in issues}
@@ -165,4 +199,5 @@ def report(db: Session) -> dict[str, Any]:
         "tickers": rows,
         "macro": macro,
         "sources": sources,
+        "cross_check": {"source": "tiingo", "tickers_checked": cross_checked, "max_diff": max_diff},
     }

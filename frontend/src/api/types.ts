@@ -443,6 +443,7 @@ export interface DataIssue {
 
 export interface DataHealth {
   market_date: string | null;
+  cross_check: { source: string; tickers_checked: number; max_diff: number };
   summary: Record<"ok" | "warning" | "error", number>;
   tickers: {
     ticker: string;
