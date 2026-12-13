@@ -73,6 +73,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   stop: "Stopped",
   invalidated: "Invalidated",
   expired: "Time stop",
+  skipped: "Not filled",
 };
 
 // ---------- building blocks ----------
@@ -259,7 +260,11 @@ function IdeaCard({ idea }: { idea: SwingIdea }) {
       </header>
 
       <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
-        <Level label="Entry (last close)" value={price(idea.entry)} />
+        <Level
+          label="Plan entry (last close)"
+          value={price(idea.entry)}
+          sub={o?.fill_price ? `filled ${price(o.fill_price)} next open` : undefined}
+        />
         <Level label="Stop" value={price(idea.stop)} sub={pctFrom(idea.stop)} color="var(--div-neg)" />
         <Level label="Target" value={price(idea.target)} sub={pctFrom(idea.target)} color="var(--div-pos)" />
         <Level label="Reward : risk" value={`${idea.reward_risk.toFixed(1)} : 1`} />
@@ -403,10 +408,14 @@ function ReviewSection({ review, closed }: { review: SwingReview; closed: SwingI
   return (
     <Section
       title="5 · Review: how the rules performed"
-      hint="Every closed idea, measured in R (1R = the risk planned at entry). Expectancy = average R per trade; positive means the rules made money on this sample. Small samples are noise — judge after dozens of trades, then tune scoring.yaml."
+      hint="Every closed idea, measured in R (1R = the risk actually taken: next session's open to the stop), net of slippage and commissions from scoring.yaml. Ideas whose next open was already past the stop or target are 'not filled' and left out. Expectancy = average R per trade; positive means the rules made money on this sample. Small samples are noise — judge after dozens of trades, then tune scoring.yaml."
     >
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-6">
-        <Level label="Closed trades" value={String(o.n)} />
+        <Level
+          label="Closed trades"
+          value={String(o.n)}
+          sub={review.skipped ? `+${review.skipped} not filled` : undefined}
+        />
         <Level label="Win rate" value={pct(o.hit_rate, false)} />
         <Level label="Expectancy" value={rMult(o.avg_r)} color={signColor(o.avg_r)} />
         <Level label="Total" value={rMult(o.total_r)} color={signColor(o.total_r)} />
@@ -483,7 +492,7 @@ function ReviewSection({ review, closed }: { review: SwingReview; closed: SwingI
                       {SIDE_STYLE[i.side].icon} {i.side}
                     </td>
                     <td className="py-1.5 pr-3 tnum text-ink-2">
-                      {price(i.entry)} → {price(i.outcome?.exit_price)}
+                      {price(i.outcome?.fill_price ?? i.entry)} → {price(i.outcome?.exit_price)}
                     </td>
                     <td className="py-1.5 pr-3 text-ink-2">
                       {OUTCOME_LABEL[i.outcome?.status ?? "open"]} {i.outcome?.exit_date}

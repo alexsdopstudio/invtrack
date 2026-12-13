@@ -1,11 +1,17 @@
 """Idea lifecycle: create ideas from setups, then grade them automatically.
 
 Outcome rules, evaluated bar by bar after the idea's date (conservative):
+- the plan is published after the close, so the fill is the NEXT session's
+  open (plus slippage) — never the close the plan was computed on. If that
+  open is already through the stop or the target, the plan was void before
+  it could be entered: status "skipped", excluded from the stats;
+- R is measured against the risk actually taken (fill to stop), net of
+  slippage on both sides and commissions (swing.costs in scoring.yaml);
 - a gap through the stop exits at the open (gap risk is real, not hidden);
 - stop and target touched the same day counts as the stop;
 - a daily close through the 50-day average exits at that close (invalidated);
 - after max_holding_days sessions the idea expires at the close.
-R multiple = (exit - entry) / initial risk per share, signed by side."""
+R multiple = (exit - fill) / (fill - stop) per share, signed by side."""
 
 from datetime import date, datetime, timezone
 from typing import Any
@@ -65,27 +71,56 @@ def create_idea(db: Session, setup: dict[str, Any], regime: dict[str, Any], as_o
     return idea
 
 
-def grade(idea: SwingIdea, book: BarBook, as_of: date, max_holding: int, ma_mid: int) -> dict[str, Any]:
+def grade(idea: SwingIdea, book: BarBook, as_of: date, max_holding: int, ma_mid: int,
+          costs: dict[str, Any] | None = None) -> dict[str, Any]:
     """Recompute the outcome from scratch on all bars up to as_of
     (idempotent: re-grading never drifts)."""
+    costs = costs or {}
+    slip = float(costs.get("slippage_pct", 0.0))
+    commission = float(costs.get("commission_per_trade", 0.0))
     sign = 1 if idea.side == "long" else -1
-    risk = idea.risk_per_share
-    r = lambda price: sign * (price - idea.entry) / risk  # noqa: E731
     later = book.after(idea.ticker, idea.created_on, as_of)
-    history = book.upto(idea.ticker, idea.created_on)
+    base = {"status": "open", "exit_date": None, "exit_price": None, "fill_price": None,
+            "fill_date": None, "r_multiple": 0.0, "mfe_r": 0.0, "mae_r": 0.0, "bars_held": 0,
+            "last_price_date": idea.created_on}
+    if not later:
+        return base
 
+    first = later[0]
+    through_stop = first.open <= idea.stop if sign == 1 else first.open >= idea.stop
+    through_target = first.open >= idea.target if sign == 1 else first.open <= idea.target
+    if through_stop or through_target:
+        return {**base, "status": "skipped", "fill_date": first.date, "exit_date": first.date,
+                "exit_price": first.open, "last_price_date": first.date}
+
+    fill = first.open * (1 + sign * slip)  # pay up to get in
+    risk = abs(fill - idea.stop)
+    if risk <= 0:
+        return {**base, "status": "skipped", "fill_date": first.date, "exit_date": first.date,
+                "exit_price": first.open, "last_price_date": first.date}
+    commission_ps = (2 * commission / idea.shares) if idea.shares else 0.0
+
+    def move(price: float) -> float:  # gross excursion in R
+        return sign * (price - fill) / risk
+
+    def realized(price: float) -> float:  # net R if we exited here
+        exit_net = price * (1 - sign * slip)
+        return (sign * (exit_net - fill) - commission_ps) / risk
+
+    history = book.upto(idea.ticker, idea.created_on)
     mfe = mae = 0.0
     result: dict[str, Any] = {"status": "open", "exit_date": None, "exit_price": None}
-    last_close = idea.entry
+    last_close = fill
     held = 0
     for bar in later:
         held += 1
         history = [*history, bar]
         favorable = bar.high if sign == 1 else bar.low
         adverse = bar.low if sign == 1 else bar.high
-        stop_hit_open = (bar.open <= idea.stop) if sign == 1 else (bar.open >= idea.stop)
+        # on the fill bar the open is the entry itself, already checked above
+        stop_hit_open = held > 1 and ((bar.open <= idea.stop) if sign == 1 else (bar.open >= idea.stop))
         stop_hit = (adverse <= idea.stop) if sign == 1 else (adverse >= idea.stop)
-        target_open = (bar.open >= idea.target) if sign == 1 else (bar.open <= idea.target)
+        target_open = held > 1 and ((bar.open >= idea.target) if sign == 1 else (bar.open <= idea.target))
         target_hit = (favorable >= idea.target) if sign == 1 else (favorable <= idea.target)
 
         if stop_hit_open:
@@ -101,14 +136,14 @@ def grade(idea: SwingIdea, book: BarBook, as_of: date, max_holding: int, ma_mid:
 
         if exit_status == "stop":
             # intraday order unknown: only the open is known to precede the stop
-            mfe = max(mfe, r(bar.open))
-            mae = min(mae, r(exit_price))
+            mfe = max(mfe, move(bar.open))
+            mae = min(mae, move(exit_price))
         elif exit_status == "target":
-            mfe = max(mfe, r(exit_price))
-            mae = min(mae, r(adverse))
+            mfe = max(mfe, move(exit_price))
+            mae = min(mae, move(adverse))
         else:
-            mfe = max(mfe, r(favorable))
-            mae = min(mae, r(adverse))
+            mfe = max(mfe, move(favorable))
+            mae = min(mae, move(adverse))
         if exit_status:
             result = {"status": exit_status, "exit_date": bar.date, "exit_price": exit_price}
             last_close = exit_price
@@ -125,11 +160,13 @@ def grade(idea: SwingIdea, book: BarBook, as_of: date, max_holding: int, ma_mid:
 
     return {
         **result,
-        "r_multiple": round(r(last_close), 3),
+        "fill_price": round(fill, 4),
+        "fill_date": first.date,
+        "r_multiple": round(realized(last_close), 3),
         "mfe_r": round(mfe, 3),
         "mae_r": round(mae, 3),
         "bars_held": held,
-        "last_price_date": later[held - 1].date if held else idea.created_on,
+        "last_price_date": later[held - 1].date,
     }
 
 
@@ -138,7 +175,7 @@ def update_outcomes(db: Session, book: BarBook, cfg: dict[str, Any], as_of: date
     sw = cfg["swing"]
     closed = []
     for idea in open_ideas(db):
-        g = grade(idea, book, as_of, sw["max_holding_days"], sw["ma_mid"])
+        g = grade(idea, book, as_of, sw["max_holding_days"], sw["ma_mid"], sw.get("costs"))
         o = idea.outcome
         for k, v in g.items():
             setattr(o, k, v)
@@ -173,6 +210,8 @@ def idea_dict(idea: SwingIdea) -> dict[str, Any]:
             "status": o.status,
             "exit_date": o.exit_date,
             "exit_price": o.exit_price,
+            "fill_price": o.fill_price,
+            "fill_date": o.fill_date,
             "r_multiple": o.r_multiple,
             "mfe_r": o.mfe_r,
             "mae_r": o.mae_r,
@@ -205,7 +244,9 @@ def review(db: Session, since: date | None = None) -> dict[str, Any]:
     )
     if since is not None:
         stmt = stmt.where(SwingIdeaOutcome.exit_date >= since)
-    closed = list(db.scalars(stmt))
+    graded = list(db.scalars(stmt))
+    skipped = sum(1 for i in graded if i.outcome.status == "skipped")
+    closed = [i for i in graded if i.outcome.status != "skipped"]
     rs = [i.outcome.r_multiple for i in closed if i.outcome.r_multiple is not None]
     wins = [x for x in rs if x > 0]
     losses = [x for x in rs if x <= 0]
@@ -240,4 +281,5 @@ def review(db: Session, since: date | None = None) -> dict[str, Any]:
         "by_exit": group(lambda i: i.outcome.status),
         "by_category": by_category,
         "has_open_ideas": still_open,
+        "skipped": skipped,
     }

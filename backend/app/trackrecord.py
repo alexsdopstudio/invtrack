@@ -134,6 +134,35 @@ def _mean(values: list[float]) -> float | None:
     return round(sum(values) / len(values), 4) if values else None
 
 
+def _ci95(values: list[float]) -> float | None:
+    """Half-width of a normal-approximation 95% interval for the mean."""
+    n = len(values)
+    if n < 3:
+        return None
+    m = sum(values) / n
+    var = sum((v - m) ** 2 for v in values) / (n - 1)
+    return round(1.96 * (var / n) ** 0.5, 4)
+
+
+def independent(rows: list[dict[str, Any]], horizon: int) -> list[dict[str, Any]]:
+    """Non-overlapping samples: per ticker, keep a scored day only when the
+    previous kept one's `horizon`-day window has fully passed. Consecutive
+    daily scores of the same stock share almost the whole forward window, so
+    counting each of them would inflate n and make noise look like evidence."""
+    key = f"excess_{horizon}d"
+    kept: list[dict[str, Any]] = []
+    last: dict[str, date] = {}
+    for r in sorted(rows, key=lambda r: (r["ticker"], r["date"])):
+        if r[key] is None:
+            continue
+        prev = last.get(r["ticker"])
+        if prev is not None and (r["date"] - prev).days < horizon:
+            continue
+        last[r["ticker"]] = r["date"]
+        kept.append(r)
+    return kept
+
+
 def summary(db: Session, today: date | None = None) -> dict[str, Any]:
     config = get_scoring_config()
     today = today or date.today()
@@ -141,15 +170,16 @@ def summary(db: Session, today: date | None = None) -> dict[str, Any]:
     horizons = cfg["horizons_days"]
     rows = forward_returns(db, today)
 
+    by_horizon = {h: independent(rows, h) for h in horizons}
     bands: list[dict[str, Any]] = []
     for name, _lo, _hi in BANDS:
-        band_rows = [r for r in rows if _band_of(r["total"]) == name]
         entry: dict[str, Any] = {"band": name, "horizons": {}}
         for h in horizons:
-            excesses = [r[f"excess_{h}d"] for r in band_rows if r[f"excess_{h}d"] is not None]
+            excesses = [r[f"excess_{h}d"] for r in by_horizon[h] if _band_of(r["total"]) == name]
             entry["horizons"][str(h)] = {
                 "n": len(excesses),
                 "mean_excess": _mean(excesses),
+                "ci95": _ci95(excesses),
                 "hit_rate": round(sum(e > 0 for e in excesses) / len(excesses), 4)
                 if excesses
                 else None,
@@ -166,7 +196,7 @@ def summary(db: Session, today: date | None = None) -> dict[str, Any]:
         samples = sorted(
             (
                 (r["components"][name], r[key])
-                for r in rows
+                for r in by_horizon[horizon]
                 if name in r["components"] and r[key] is not None
             ),
             key=lambda pair: pair[0],
@@ -191,19 +221,24 @@ def summary(db: Session, today: date | None = None) -> dict[str, Any]:
             }
         )
 
-    n_samples = sum(1 for r in rows if any(r[f"excess_{h}d"] is not None for h in horizons))
+    # Evidence = independent samples at the shortest horizon; raw daily
+    # observations are reported too, so the thinning is visible.
+    n_samples = len(by_horizon[min(horizons)])
     return {
         "benchmark": config["benchmark_ticker"],
         "as_of": today.isoformat(),
         "samples": n_samples,
+        "raw_observations": len(rows),
         "insufficient_data": n_samples < cfg["min_samples"],
         "min_samples": cfg["min_samples"],
         "bands": bands,
         "components": components,
         "note": (
-            "Excess return vs the benchmark after each stored score, over the "
-            "tickers this instance happened to track. Small, unaudited sample — "
-            "evidence for tuning the score, not a promise about the future."
+            "Excess return vs the benchmark after stored scores, over the tickers "
+            "this instance happened to track. Samples are non-overlapping (one per "
+            "ticker per horizon window), so n counts independent evidence; ±ci95 is "
+            "a rough 95% interval on the mean. Evidence for tuning the score, not a "
+            "promise about the future."
         ),
     }
 

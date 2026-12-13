@@ -258,7 +258,10 @@ class SwingIdeaOutcome(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     idea_id: Mapped[int] = mapped_column(ForeignKey("swing_idea.id"), unique=True)
-    status: Mapped[str] = mapped_column(String(16), default="open")  # open|target|stop|invalidated|expired
+    # open|target|stop|invalidated|expired|skipped (next open already through stop/target)
+    status: Mapped[str] = mapped_column(String(16), default="open")
+    fill_price: Mapped[float | None] = mapped_column(Float)  # next session's open + slippage
+    fill_date: Mapped[date | None] = mapped_column(Date)
     exit_date: Mapped[date | None] = mapped_column(Date)
     exit_price: Mapped[float | None] = mapped_column(Float)
     # realized R when closed, mark-to-market R at the last close while open

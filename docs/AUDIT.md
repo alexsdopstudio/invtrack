@@ -4,11 +4,11 @@ Revisione del codice su `main` (commit `40e59cb`). Ogni punto indica il file e c
 
 ## P0 — Errori che falsano i numeri
 
-### 1. Gli esiti swing sono calcolati su un prezzo d'ingresso che non puoi ottenere
+### ✅ 1. Gli esiti swing sono calcolati su un prezzo d'ingresso che non puoi ottenere
 `swing/ideas.py:grade` misura l'R partendo dalla **chiusura** del giorno dell'idea. Però il brief arriva dopo la chiusura e il piano stesso dice "il fill reale avviene all'apertura successiva". Il gap notturno non è contato: le idee che vanno in trend tendono ad aprire nella loro direzione, quindi la revisione in R è **sistematicamente ottimista**.
 **Correzione:** ingresso = apertura della seduta successiva, rischio ricalcolato rispetto a quel prezzo (stop e target restano fissi). Aggiungere slippage e commissioni configurabili.
 
-### 2. Il Track record conta lo stesso segnale decine di volte
+### ✅ 2. Il Track record conta lo stesso segnale decine di volte
 `trackrecord.forward_returns` prende **un campione per ticker per giorno**. Il punteggio di NVDA di lunedì e quello di martedì sono quasi identici e i loro rendimenti a 90 giorni si sovrappongono per 89 giorni su 90. Con 10 ticker per 60 giorni il sistema dichiara 600 campioni, ma l'evidenza indipendente è di circa 10–20. `min_samples: 8` viene quindi superato quasi subito: la pagina dice "dati sufficienti" quando non lo sono, e hit rate e medie sembrano molto più affidabili di quanto siano.
 **Correzione:** campioni non sovrapposti (un campione per ticker ogni N giorni = orizzonte), n effettivo mostrato in pagina, intervallo di confidenza sulla media.
 
@@ -24,7 +24,7 @@ Revisione del codice su `main` (commit `40e59cb`). Ogni punto indica il file e c
 yfinance non fornisce `trailingPE` quando gli utili sono negativi. Il P/E risulta "mancante" e viene saltato, quindi un'azienda in perdita ha una metrica in meno invece di un voto basso. Il punteggio fondamentali di una società in perdita è calcolato solo sulle metriche rimaste.
 **Correzione:** EPS negativo (deducibile da margine operativo o `trailingEps`) = P/E "poor", dichiarato nella scheda.
 
-### 6. "Supporto netto 2" in realtà significa "1 conferma"
+### ✅ 6. "Supporto netto 2" in realtà significa "1 conferma"
 `swing/setups.py:evaluate`: il lato (long/short) è scelto dal segnale tecnico, che poi viene contato anche come voto "pro". Il tecnico è quindi **sempre** a favore e `min_net_support: 2` richiede solo una categoria indipendente in più. In più il voto settore usa anch'esso la forza relativa, cioè la stessa informazione del tecnico.
 **Correzione:** escludere il tecnico dal conteggio (è il filtro, non un voto) e rivedere la soglia.
 

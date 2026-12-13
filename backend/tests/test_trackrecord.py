@@ -70,22 +70,35 @@ def test_unelapsed_horizon_and_missing_prices_are_skipped_not_zeroed(db):
 
 def test_summary_bands_and_insufficient_data(db):
     _seed_prices(db, "SPY", 0.0)
-    _seed_prices(db, "UP", 0.002)
-    _seed_prices(db, "DOWN", -0.002)
-    for i in range(5):
-        _seed_score(db, "UP", 80.0, days_ago=120 + i * 5)    # bullish, outperforms
-        _seed_score(db, "DOWN", 20.0, days_ago=120 + i * 5)  # bearish, underperforms
+    for k in range(3):
+        _seed_prices(db, f"UP{k}", 0.002)
+        _seed_prices(db, f"DOWN{k}", -0.002)
+        for i in range(5):  # daily-ish scores 5 days apart: overlapping windows
+            _seed_score(db, f"UP{k}", 80.0, days_ago=120 + i * 5)    # bullish, outperforms
+            _seed_score(db, f"DOWN{k}", 20.0, days_ago=120 + i * 5)  # bearish, underperforms
     s = summary(db, TODAY)
     assert s["benchmark"] == "SPY"
     bands = {b["band"]: b for b in s["bands"]}
     assert bands["bullish"]["horizons"]["90"]["mean_excess"] > 0
     assert bands["bullish"]["horizons"]["90"]["hit_rate"] == 1.0
     assert bands["bearish"]["horizons"]["90"]["mean_excess"] < 0
-    assert s["samples"] == 10
+    # 30 raw observations, but each ticker's 5 scores share one forward
+    # window: only 6 independent samples
+    assert s["raw_observations"] == 30 and s["samples"] == 6
+    assert bands["bullish"]["horizons"]["90"]["n"] == 3
     assert s["insufficient_data"] is (s["samples"] < s["min_samples"])
     # per-component: momentum top third should beat bottom third
     comp = {c["component"]: c for c in s["components"]}
     assert comp["momentum"]["spread"] > 0
+
+
+def test_independent_samples_skip_overlapping_windows():
+    from app.trackrecord import independent
+
+    rows = [{"ticker": "A", "date": TODAY - timedelta(days=d), "excess_30d": 0.01}
+            for d in (100, 90, 75, 60, 40)]
+    kept = independent(rows, 30)
+    assert [(TODAY - r["date"]).days for r in kept] == [100, 60]
 
 
 def test_summary_reports_insufficient_when_empty(db):

@@ -219,6 +219,7 @@ class ScoreHistoryEntry(BaseModel):
 class TrackRecordHorizon(BaseModel):
     n: int
     mean_excess: float | None
+    ci95: float | None = None
     hit_rate: float | None
 
 
@@ -240,6 +241,7 @@ class TrackRecordSummary(BaseModel):
     benchmark: str
     as_of: date
     samples: int
+    raw_observations: int = 0
     insufficient_data: bool
     min_samples: int
     bands: list[TrackRecordBand]
@@ -335,9 +337,11 @@ class SwingWarning(BaseModel):
 
 
 class SwingOutcomeOut(BaseModel):
-    status: str  # open | target | stop | invalidated | expired
+    status: str  # open | target | stop | invalidated | expired | skipped
     exit_date: date | None
     exit_price: float | None
+    fill_price: float | None = None
+    fill_date: date | None = None
     r_multiple: float | None
     mfe_r: float | None
     mae_r: float | None
@@ -439,6 +443,7 @@ class SwingReview(BaseModel):
     by_exit: dict[str, SwingStats]
     by_category: dict[str, SwingCategoryStats]
     has_open_ideas: bool
+    skipped: int = 0
 
 
 class SwingBrief(BaseModel):

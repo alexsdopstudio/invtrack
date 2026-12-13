@@ -44,7 +44,8 @@ def add_prices(db, ticker: str, closes: list[float], end: date = END, spread: fl
     db.commit()
 
 
-def bars_from(closes: list[float], start: date, spread: float = 0.01) -> list[Bar]:
+def bars_from(closes: list[float], start: date, spread: float = 0.01,
+              first_open: float | None = None) -> list[Bar]:
     days = []
     d = start
     while len(days) < len(closes):
@@ -52,7 +53,7 @@ def bars_from(closes: list[float], start: date, spread: float = 0.01) -> list[Ba
             days.append(d)
         d += timedelta(days=1)
     # open at the previous close: no gaps unless a test builds one explicitly
-    opens = [closes[0], *closes[:-1]]
+    opens = [closes[0] if first_open is None else first_open, *closes[:-1]]
     return [Bar(d, o, max(o, c) * (1 + spread), min(o, c) * (1 - spread), c, 1e7)
             for d, o, c in zip(days, opens, closes)]
 
@@ -96,17 +97,44 @@ def make_idea(side="long", entry=100.0, stop=96.0, target=108.0, created=date(20
                      risk_per_share=abs(entry - stop), created_on=created)
 
 
-def book_after(closes_after: list[float], spread=0.01, history_close=100.0, history_n=60):
+def book_after(closes_after: list[float], spread=0.01, history_close=100.0, history_n=60,
+               first_open=100.0):
     hist = bars_from([history_close] * history_n, date(2026, 3, 9), spread)
-    # history ends before 2026-06-01; idea bars start the day after creation
+    # history ends before 2026-06-01; idea bars start the day after creation,
+    # and the fill is that first bar's open (100 = the plan's entry by default)
     hist = [b for b in hist if b.date <= date(2026, 6, 1)]
-    after = bars_from(closes_after, date(2026, 6, 2), spread)
+    after = bars_from(closes_after, date(2026, 6, 2), spread, first_open=first_open)
     return BarBook({"T": hist + after})
 
 
 def test_target_hit():
     g = ideas.grade(make_idea(), book_after([102, 105, 109]), date(2026, 7, 1), 20, 50)
     assert g["status"] == "target" and g["exit_price"] == 108.0 and g["r_multiple"] == 2.0
+    assert g["fill_price"] == 100.0 and g["fill_date"] == date(2026, 6, 2)
+
+
+def test_fill_is_next_open_not_the_close():
+    # plan computed on a 100 close, but the next session opens at 102: the
+    # risk actually taken is 102 - 96 = 6, so the 108 target is only +1R
+    g = ideas.grade(make_idea(), book_after([104, 109], first_open=102), date(2026, 7, 1), 20, 50)
+    assert g["fill_price"] == 102.0 and g["status"] == "target" and g["r_multiple"] == 1.0
+
+
+def test_open_beyond_stop_or_target_is_skipped():
+    below = book_after([95, 97], first_open=95)
+    assert ideas.grade(make_idea(), below, date(2026, 7, 1), 20, 50)["status"] == "skipped"
+    above = book_after([110, 111], first_open=109)
+    assert ideas.grade(make_idea(), above, date(2026, 7, 1), 20, 50)["status"] == "skipped"
+
+
+def test_costs_reduce_r():
+    idea = make_idea()
+    idea.shares = 25
+    costs = {"slippage_pct": 0.001, "commission_per_trade": 1.0}
+    g = ideas.grade(idea, book_after([102, 105, 109]), date(2026, 7, 1), 20, 50, costs)
+    # fill 100.1, risk 4.1; exit 108 less 0.108 slippage, 2 x $1 / 25 shares
+    assert g["status"] == "target"
+    assert g["r_multiple"] == round((107.892 - 100.1 - 0.08) / 4.1, 3)
 
 
 def test_stop_hit_and_mae():
@@ -117,8 +145,10 @@ def test_stop_hit_and_mae():
 
 
 def test_gap_through_stop_exits_at_open():
+    # filled at 100 on the first session, then the next one gaps to 90
     book = BarBook({"T": bars_from([100] * 60, date(2026, 3, 9))[:-1]
-                    + [Bar(date(2026, 6, 2), 90, 91, 89, 90, 1e7)]})
+                    + [Bar(date(2026, 6, 1), 100, 100.5, 99.5, 100, 1e7),
+                       Bar(date(2026, 6, 2), 90, 91, 89, 90, 1e7)]})
     idea = make_idea(created=date(2026, 5, 29))
     g = ideas.grade(idea, book, date(2026, 7, 1), 20, 50)
     assert g["status"] == "stop" and g["exit_price"] == 90 and g["r_multiple"] == -2.5
@@ -193,7 +223,7 @@ def seed_stock(db, ticker="AAA", trend=0.003, sector="Technology"):
 def test_uptrend_becomes_long_idea_with_sourced_signals(db):
     seed_market(db, 0.001)
     seed_stock(db)
-    c = cfg(min_net_support=2)
+    c = cfg(min_net_support=1)
     book, ctx = service.load(db, c, ["AAA"])
     sectors = sector_strength(book, c, END)
     reg = regime(book, c, END, sectors)
@@ -246,7 +276,7 @@ def test_illiquid_ticker_is_refused(db):
 def test_run_daily_is_idempotent_and_one_open_idea_per_ticker(db):
     seed_market(db, 0.001)
     seed_stock(db)
-    c = cfg(min_net_support=2)
+    c = cfg(min_net_support=1)
     first = service.run_daily(db, as_of=END, cfg=c, alerts=False)
     assert len(first["created"]) == 1
     again = service.run_daily(db, as_of=END, cfg=c, alerts=False)
@@ -261,7 +291,7 @@ def test_run_daily_is_idempotent_and_one_open_idea_per_ticker(db):
 def test_replay_grades_ideas_and_review(db):
     seed_market(db, 0.001)
     seed_stock(db)
-    c = cfg(min_net_support=2, max_holding_days=5)
+    c = cfg(min_net_support=1, max_holding_days=5)
     service.replay(db, END - timedelta(days=60), END, cfg=c)
     rev = ideas.review(db)
     assert rev["overall"]["n"] >= 1

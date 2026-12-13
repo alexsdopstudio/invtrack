@@ -393,10 +393,13 @@ def evaluate(ticker: str, book: BarBook, ctx: Context, cfg: dict[str, Any], as_o
         s["stance"] = (None if s["direction"] is None
                        else "pro" if s["direction"] * sign > 0
                        else "con" if s["direction"] * sign < 0 else "neutral")
-    support = sum(1 for s in signals if s["stance"] == "pro")
-    against = sum(1 for s in signals if s["stance"] == "con")
+    # The technical signal picked the side, so it is the gate, not a vote:
+    # counting it would make every setup start with one free "pro".
+    votes = [s for s in signals if s["category"] != "technical"]
+    support = sum(1 for s in votes if s["stance"] == "pro")
+    against = sum(1 for s in votes if s["stance"] == "con")
     net_support = support - against
-    missing = [s["category"] for s in signals if s["direction"] is None]
+    missing = [s["category"] for s in votes if s["direction"] is None]
 
     out: dict[str, Any] = {**base, "side": side, "signals": signals, "support": support,
                            "against": against, "net_support": net_support, "missing": missing}

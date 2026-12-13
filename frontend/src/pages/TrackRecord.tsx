@@ -52,7 +52,8 @@ export default function TrackRecordPage() {
 
       {tr?.insufficient_data && (
         <p className="rounded-lg border border-hairline bg-surface px-4 py-3 text-sm text-ink-2">
-          Not enough history yet: {tr.samples} measurable samples of at least {tr.min_samples}.
+          Not enough history yet: {tr.samples} independent samples of at least {tr.min_samples}
+          {tr.raw_observations > tr.samples ? ` (from ${tr.raw_observations} daily observations)` : ""}.
           Scores need 30–90 days to elapse before they can be judged — keep the daily refresh
           running and this page fills in by itself.
         </p>
@@ -61,7 +62,9 @@ export default function TrackRecordPage() {
       <Section title="What happened after each score band">
         <p className="mb-3 text-xs text-muted">
           If the score carries signal, bullish rows should show positive excess returns and bearish
-          rows negative — with samples (n) big enough to mean anything.
+          rows negative — with samples (n) big enough to mean anything. n counts independent samples:
+          one per stock per horizon window, because consecutive daily scores share the same future.
+          The ± range is a rough 95% interval; if it straddles zero, the average could be noise.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -85,6 +88,9 @@ export default function TrackRecordPage() {
                     <td className="py-2 pr-4 tnum text-ink-2">{stats.n}</td>
                     <td className="py-2 pr-4 tnum font-medium" style={{ color: excessColor(stats.mean_excess) }}>
                       {pct(stats.mean_excess)}
+                      {stats.ci95 !== null && (
+                        <span className="text-xs font-normal text-muted"> ±{(stats.ci95 * 100).toFixed(1)}%</span>
+                      )}
                     </td>
                     <td className="py-2 tnum text-ink-2">{pct(stats.hit_rate, false)}</td>
                   </tr>

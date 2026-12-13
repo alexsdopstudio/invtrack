@@ -118,6 +118,7 @@ jqcheck "health reports auto refresh + momentum in scores" "d['auto_refresh_enab
 echo "--- track record & politicians ---"
 check "track record" 200 GET /api/track-record
 jqcheck "track record vs benchmark with bands" "d['benchmark'] == 'SPY' and len(d['bands']) == 3 and d['samples'] > 0"
+jqcheck "track record counts independent samples, not daily overlaps" "d['raw_observations'] > d['samples']"
 jqcheck "bullish band measured" "[b for b in d['bands'] if b['band']=='bullish'][0]['horizons']['90']['n'] > 0"
 check "politician leaderboard" 200 GET /api/politicians
 jqcheck "members ranked, skill weights present" "d[0]['mean_excess'] is not None and any(p['weight'] != 1.0 for p in d)"
@@ -172,6 +173,7 @@ check "swing brief markdown" 200 GET /api/swing/brief.md
 check "swing ideas (replayed history)" 200 GET "/api/swing/ideas?status=closed"
 jqcheck "closed ideas graded in R with full plan" "len(d) >= 5 and all(i['outcome']['r_multiple'] is not None and i['stop'] and i['shares'] >= 1 and len(i['signals']) == 7 for i in d)"
 jqcheck "plans carry sizing provenance" "all('risk_budget' in i['plan']['sizing'] for i in d)"
+jqcheck "closed ideas filled at the next session's open" "all(i['outcome']['fill_date'] and i['outcome']['fill_date'] > i['created_on'] for i in d if i['outcome']['status'] != 'skipped')"
 IDEA=$(python3 -c "import json; print(json.load(open('/tmp/last_body'))[0]['id'])")
 check "swing idea detail" 200 GET /api/swing/ideas/$IDEA
 check "unknown idea" 404 GET /api/swing/ideas/999999

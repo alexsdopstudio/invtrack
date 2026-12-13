@@ -12,7 +12,7 @@ from .test_swing import END, cfg, seed_market, seed_stock
 def _seed(db):
     seed_market(db, 0.001)
     seed_stock(db)
-    c = cfg(min_net_support=2, max_holding_days=5)
+    c = cfg(min_net_support=1, max_holding_days=5)
     service.replay(db, END - timedelta(days=40), END, cfg=c)
     service.archive_brief(db, c)
 

@@ -198,6 +198,7 @@ export interface IngestionRun {
 export interface TrackRecordHorizon {
   n: number;
   mean_excess: number | null;
+  ci95: number | null;
   hit_rate: number | null;
 }
 
@@ -219,6 +220,7 @@ export interface TrackRecordSummary {
   benchmark: string;
   as_of: string;
   samples: number;
+  raw_observations: number;
   insufficient_data: boolean;
   min_samples: number;
   bands: TrackRecordBand[];
@@ -313,9 +315,11 @@ export interface SwingWarning {
 }
 
 export interface SwingOutcome {
-  status: "open" | "target" | "stop" | "invalidated" | "expired";
+  status: "open" | "target" | "stop" | "invalidated" | "expired" | "skipped";
   exit_date: string | null;
   exit_price: number | null;
+  fill_price: number | null;
+  fill_date: string | null;
   r_multiple: number | null;
   mfe_r: number | null;
   mae_r: number | null;
@@ -393,6 +397,7 @@ export interface SwingReview {
   by_exit: Record<string, SwingStats>;
   by_category: Record<string, { supported: SwingStats; not_supported: SwingStats }>;
   has_open_ideas: boolean;
+  skipped: number;
 }
 
 export interface SwingBrief {

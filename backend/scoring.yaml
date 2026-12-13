@@ -124,6 +124,11 @@ swing:
   atr_period: 14
   stop_atr_multiple: 2.0       # stop = entry -/+ 2 x ATR
   target_r_multiple: 2.0       # target = 2R (reward/risk 2:1)
+  # Grading realism: fills happen at the next session's open; slippage is
+  # charged on entry and exit, commissions per side (account currency).
+  costs:
+    slippage_pct: 0.0005       # 5 bps per side
+    commission_per_trade: 1.0
   max_holding_days: 20         # trading days before an idea expires at the close
   min_history: 60              # closes needed before a ticker can produce a setup
   min_avg_dollar_volume: 5000000   # 20-day average close x volume (liquidity)
@@ -132,9 +137,11 @@ swing:
   ma_fast: 20
   ma_mid: 50
   ma_slow: 200
-  # Minimum categories (technical, sector, insider, congress, fundamentals)
-  # pointing the trade's way, net of those pointing against it.
-  min_net_support: 2
+  # Minimum confirming categories (sector, insider, congress, fundamentals,
+  # catalyst, contracts) pointing the trade's way, net of those pointing
+  # against it. The technical trend is the gate that picks the side and is
+  # NOT counted here. 1 = at least one independent confirmation.
+  min_net_support: 1
   earnings:
     window_days: 10            # "earnings inside the holding window" lookahead
     avoid_long: false          # longs keep the trade but flag the event risk
