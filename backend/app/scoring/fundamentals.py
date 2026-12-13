@@ -48,6 +48,15 @@ def band_metric(value: float, thresholds: dict[str, float], higher_is_better: bo
     return "poor"
 
 
+def loss_making(snapshot: FactFundamentals) -> bool:
+    """Negative trailing EPS when yfinance gave it, else a negative
+    operating margin as the fallback evidence."""
+    eps = (snapshot.raw or {}).get("trailingEps")
+    if isinstance(eps, (int, float)):
+        return eps < 0
+    return snapshot.operating_margin is not None and snapshot.operating_margin < 0
+
+
 def compute(db: Session, ticker: str, config: dict[str, Any], today: date) -> dict[str, Any] | None:
     snapshot = db.scalar(
         select(FactFundamentals)
@@ -77,14 +86,27 @@ def compute(db: Session, ticker: str, config: dict[str, Any], today: date) -> di
     scores: list[float] = []
     for metric, (attr, higher_is_better) in METRICS.items():
         value = getattr(snapshot, attr)
-        if value is None or metric not in cfg:
+        note = None
+        if metric == "pe" and value is None and loss_making(snapshot):
+            # yfinance omits P/E when earnings are negative: that's a
+            # verdict (no earnings to value), not missing data.
+            band, note = "poor", "loss-making: no positive earnings to value"
+        elif value is None or metric not in cfg:
             metric_results[metric] = {"value": value, "band": None, "score": None}
             continue
-        band = band_metric(float(value), cfg[metric], higher_is_better)
+        elif not higher_is_better and float(value) < 0:
+            # negative D/E = negative equity; negative P/E = losses. Both
+            # sit "below" the excellent threshold numerically but are the
+            # opposite of excellent.
+            band = "poor"
+            note = ("negative equity" if metric == "debt_to_equity"
+                    else "negative earnings")
+        else:
+            band = band_metric(float(value), cfg[metric], higher_is_better)
         score = BAND_SCORES[band]
 
         trend = None
-        if previous is not None and metric in trend_cfg.get("metrics", []):
+        if value is not None and previous is not None and metric in trend_cfg.get("metrics", []):
             old = getattr(previous, attr)
             if old is not None:
                 delta = float(value) - float(old)
@@ -102,9 +124,10 @@ def compute(db: Session, ticker: str, config: dict[str, Any], today: date) -> di
                 }
 
         metric_results[metric] = {
-            "value": round(float(value), 4),
+            "value": round(float(value), 4) if value is not None else None,
             "band": band,
             "score": score,
+            **({"note": note} if note else {}),
             **({"trend": trend} if trend is not None else {}),
         }
         scores.append(score)

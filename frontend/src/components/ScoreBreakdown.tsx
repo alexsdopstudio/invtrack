@@ -4,7 +4,7 @@ import { COMPONENT_META } from "./ComponentBars";
 function InputsSummary({ inputs }: { inputs: Record<string, unknown> }) {
   const entries = Object.entries(inputs).filter(([k, v]) => v != null && k !== "metrics" && typeof v !== "object");
   const cluster = inputs.cluster as { direction?: string; members?: string[]; insiders?: string[] } | null;
-  const metrics = inputs.metrics as Record<string, { value: number | null; band: string | null }> | undefined;
+  const metrics = inputs.metrics as Record<string, { value: number | null; band: string | null; note?: string }> | undefined;
   return (
     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-ink-2">
       {entries.map(([k, v]) => (
@@ -24,7 +24,7 @@ function InputsSummary({ inputs }: { inputs: Record<string, unknown> }) {
           <span key={m}>
             <span className="text-muted">{m.replaceAll("_", " ")}:</span>{" "}
             <span className="tnum">{r.value ?? "—"}</span>
-            {r.band && <span className="text-muted"> ({r.band})</span>}
+            {r.band && <span className="text-muted"> ({r.band}{r.note ? ` — ${r.note}` : ""})</span>}
           </span>
         ))}
     </div>

@@ -21,6 +21,7 @@ _RAW_KEYS = [
     "operatingMargins",
     "debtToEquity",
     "trailingPE",
+    "trailingEps",
     "forwardPE",
     "marketCap",
     "currentRatio",

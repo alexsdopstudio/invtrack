@@ -142,6 +142,13 @@ swing:
   # against it. The technical trend is the gate that picks the side and is
   # NOT counted here. 1 = at least one independent confirmation.
   min_net_support: 1
+  # A category only votes when the evidence has some size: one token $500
+  # director buy or a single $1k-15k congressional trade is not a signal.
+  signal_thresholds:
+    insider_min_buy_value: 25000      # open-market buys in the lookback, $
+    insider_min_sell_value: 250000    # discretionary (non-10b5-1) sales, $
+    insider_min_sellers: 2
+    congress_min_net: 50000           # net disclosed $ (range midpoints)
   earnings:
     window_days: 10            # "earnings inside the holding window" lookahead
     avoid_long: false          # longs keep the trade but flag the event risk

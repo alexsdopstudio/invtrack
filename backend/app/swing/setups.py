@@ -163,7 +163,13 @@ def public_by(t: FactInsiderTrade) -> date:
     return t.filing_date or t.transaction_date + timedelta(days=FORM4_FILING_LAG_DAYS)
 
 
-def _insider(ticker: str, ctx: Context, as_of: date) -> dict[str, Any]:
+def _thresholds(cfg: dict[str, Any] | None) -> dict[str, Any]:
+    defaults = {"insider_min_buy_value": 25000, "insider_min_sell_value": 250000,
+                "insider_min_sellers": 2, "congress_min_net": 50000}
+    return {**defaults, **(((cfg or {}).get("swing") or {}).get("signal_thresholds") or {})}
+
+
+def _insider(ticker: str, ctx: Context, as_of: date, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     since = as_of - timedelta(days=LOOKBACK_DAYS)
     trades = [t for t in ctx.insider.get(ticker, [])
               if since <= t.transaction_date and public_by(t) <= as_of]
@@ -175,20 +181,24 @@ def _insider(ticker: str, ctx: Context, as_of: date) -> dict[str, Any]:
     sellers = {t.insider_name for t in sells}
     last = max((t.transaction_date for t in trades), default=None)
     src = "SEC EDGAR Form 4"
-    if buys and buy_val >= sell_val:
+    th = _thresholds(cfg)
+    if buys and buy_val >= sell_val and buy_val >= th["insider_min_buy_value"]:
         return _sig("insider", 1, f"{len(buyers)} insider buyer(s)",
                     f"Open-market buys ${buy_val:,.0f} vs discretionary sales ${sell_val:,.0f} "
                     f"in {LOOKBACK_DAYS} days.", src, last, round(buy_val - sell_val, 2))
-    if len(sellers) >= 2 and sell_val > buy_val:
+    if (len(sellers) >= th["insider_min_sellers"] and sell_val > buy_val
+            and sell_val >= th["insider_min_sell_value"]):
         return _sig("insider", -1, f"{len(sellers)} insiders selling",
                     f"Discretionary (non-10b5-1) sales ${sell_val:,.0f} vs buys ${buy_val:,.0f} "
                     f"in {LOOKBACK_DAYS} days.", src, last, round(buy_val - sell_val, 2))
     detail = ("No open-market insider trades" if not trades
-              else f"Buys ${buy_val:,.0f}, discretionary sales ${sell_val:,.0f}: no clear signal")
+              else f"Buys ${buy_val:,.0f}, discretionary sales ${sell_val:,.0f}: below the "
+                   f"${th['insider_min_buy_value']:,.0f} buy / ${th['insider_min_sell_value']:,.0f} "
+                   f"sell thresholds or mixed — no clear signal")
     return _sig("insider", 0, "No insider signal", f"{detail} in {LOOKBACK_DAYS} days.", src, last)
 
 
-def _congress(ticker: str, ctx: Context, as_of: date) -> dict[str, Any]:
+def _congress(ticker: str, ctx: Context, as_of: date, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     since = as_of - timedelta(days=LOOKBACK_DAYS)
     net = 0.0
     members: set[str] = set()
@@ -206,10 +216,12 @@ def _congress(ticker: str, ctx: Context, as_of: date) -> dict[str, Any]:
     if not members:
         return _sig("congress", 0, "No congressional trades",
                     f"No disclosures in {LOOKBACK_DAYS} days.", src, None)
-    direction = 1 if net > 0 else -1 if net < 0 else 0
+    floor = _thresholds(cfg)["congress_min_net"]
+    direction = 1 if net >= floor else -1 if net <= -floor else 0
     return _sig("congress", direction,
                 f"Net {'buying' if net > 0 else 'selling' if net < 0 else 'flat'} by {len(members)} member(s)",
-                f"Net disclosed ~${net:,.0f} (range midpoints) in {LOOKBACK_DAYS} days.",
+                f"Net disclosed ~${net:,.0f} (range midpoints) in {LOOKBACK_DAYS} days"
+                + ("." if direction else f" — below the ±${floor:,.0f} needed to vote."),
                 src, last, round(net, 2))
 
 
@@ -389,8 +401,8 @@ def evaluate(ticker: str, book: BarBook, ctx: Context, cfg: dict[str, Any], as_o
     signals = [
         tech,
         _sector(ticker, ctx, sectors_by_name),
-        _insider(ticker, ctx, as_of),
-        _congress(ticker, ctx, as_of),
+        _insider(ticker, ctx, as_of, cfg),
+        _congress(ticker, ctx, as_of, cfg),
         _fundamentals(ticker, ctx, as_of),
         _catalyst(ticker, ctx, book, cfg, as_of),
         _contracts(ticker, ctx, cfg, as_of),

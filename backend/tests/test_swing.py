@@ -305,3 +305,21 @@ def test_run_daily_safe_isolates_failures(db, monkeypatch):
 
     monkeypatch.setattr(service, "run_daily", boom)
     assert service.run_daily_safe(db) is None
+
+
+def test_token_insider_buy_and_small_congress_trade_do_not_vote():
+    from app.models import FactCongressTrade, FactInsiderTrade
+    from app.swing.setups import Context, _congress, _insider
+
+    as_of = date(2026, 7, 1)
+    ctx = Context()
+    ctx.insider["T"] = [FactInsiderTrade(
+        ticker="T", insider_name="Dir", code="P", value=500.0, is_10b5_1=False,
+        transaction_date=date(2026, 6, 1), filing_date=date(2026, 6, 2))]
+    ctx.congress["T"] = [FactCongressTrade(
+        chamber="senate", member="M", ticker="T", tx_type="buy", amount_low=1001,
+        amount_high=15000, transaction_date=date(2026, 5, 1), disclosure_date=date(2026, 6, 1))]
+    assert _insider("T", ctx, as_of, cfg())["direction"] == 0
+    assert _congress("T", ctx, as_of, cfg())["direction"] == 0
+    ctx.insider["T"][0].value = 60000.0
+    assert _insider("T", ctx, as_of, cfg())["direction"] == 1

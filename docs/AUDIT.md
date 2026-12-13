@@ -16,11 +16,11 @@ Revisione del codice su `main` (commit `40e59cb`). Ogni punto indica il file e c
 `ingestion/insider.py` scarica sia le Form 4 sia le 4/A, con chiave `(accession, riga)`. Una 4/A ha un numero di accession nuovo e di solito ripete l'intera transazione, quindi lo **stesso acquisto entra due volte** nel punteggio insider, nei cluster e nella scoperta.
 **Correzione:** quando arriva una 4/A, sostituire le righe della Form 4 originale (stesso dichiarante, stessa data, stesso codice) invece di aggiungerle.
 
-### 4. Leva negativa = voto "eccellente"
+### ✅ 4. Leva negativa = voto "eccellente"
 `scoring/fundamentals.py:band_metric`: per debito/patrimonio, "più basso è meglio". Un'azienda con **patrimonio netto negativo** ha un rapporto negativo, quindi finisce in fascia "excellent" (90 punti). È il caso opposto: è un segnale di fragilità.
 **Correzione:** valori negativi di D/E = "poor" (o metrica esclusa con nota).
 
-### 5. Le aziende in perdita non vengono penalizzate sulla valutazione
+### ✅ 5. Le aziende in perdita non vengono penalizzate sulla valutazione
 yfinance non fornisce `trailingPE` quando gli utili sono negativi. Il P/E risulta "mancante" e viene saltato, quindi un'azienda in perdita ha una metrica in meno invece di un voto basso. Il punteggio fondamentali di una società in perdita è calcolato solo sulle metriche rimaste.
 **Correzione:** EPS negativo (deducibile da margine operativo o `trailingEps`) = P/E "poor", dichiarato nella scheda.
 
@@ -28,7 +28,7 @@ yfinance non fornisce `trailingPE` quando gli utili sono negativi. Il P/E risult
 `swing/setups.py:evaluate`: il lato (long/short) è scelto dal segnale tecnico, che poi viene contato anche come voto "pro". Il tecnico è quindi **sempre** a favore e `min_net_support: 2` richiede solo una categoria indipendente in più. In più il voto settore usa anch'esso la forza relativa, cioè la stessa informazione del tecnico.
 **Correzione:** escludere il tecnico dal conteggio (è il filtro, non un voto) e rivedere la soglia.
 
-### 7. Voti swing insider e Congresso senza soglia minima
+### ✅ 7. Voti swing insider e Congresso senza soglia minima
 - **Insider** (`_insider`): un solo acquisto da 500 $ di un consigliere, senza vendite, vale un voto rialzista pieno.
 - **Congresso** (`_congress`): un singolo trade da 1.000–15.000 $ decide la direzione. Non usa decadimento né i pesi per politico che lo score principale invece applica.
 
